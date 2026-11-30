@@ -386,14 +386,21 @@ class NewUsers():
     def create(self,
                delay: float = 0) -> None:
         """
-        Creates the Guacamole users
+        Creates the Guacamole users and syncs permissions for existing users.
         """
 
         msg_format.general_msg("Creating users...",
                                self.endpoint)
+        current_users_by_username = {
+            user.username: user for user in self.current_users
+        }
         for user in self.users:
             if user.password != '*':
                 user.create(delay=delay)
+            else:
+                old_user = current_users_by_username.get(user.username)
+                if old_user and old_user != user:
+                    user.manage_permissions(old_user.permissions, delay=delay)
 
         msg_format.success_msg("Created users.",
                                self.endpoint)

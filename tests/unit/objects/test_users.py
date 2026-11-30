@@ -1,7 +1,8 @@
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from guacamole import session
-from src.objects.users import User
+from src.objects.users import User, NewUsers
+from objects.connections import ConnectionGroup, ConnectionInstance
 
 
 class TestUser(unittest.TestCase):
@@ -133,6 +134,62 @@ class TestUser(unittest.TestCase):
         self.mock_gconn.update_user_permissions.assert_any_call(self.user.username,
                                                                 rem_perms['systemPermissions'],
                                                                 'remove')
+
+
+class TestNewUsersCreatePermissions(unittest.TestCase):
+    def test_create_syncs_permissions_for_existing_user(self):
+        mock_gconn = MagicMock()
+        mock_gconn.list_users.return_value = {
+            'alice': {
+                'username': 'alice',
+                'attributes': {'guac-organization': 'gravity-falls-new'},
+            }
+        }
+        mock_gconn.detail_user_permissions.return_value = {
+            'connectionGroupPermissions': {},
+            'connectionPermissions': {},
+            'sharingProfilePermissions': {},
+            'userGroupPermissions': {},
+            'systemPermissions': [],
+        }
+
+        group = MagicMock(spec=ConnectionGroup)
+        group.identifier = '1991'
+        group.name = 'gravity-falls-new'
+        group.parent_identifier = 'ROOT'
+
+        conn = MagicMock(spec=ConnectionInstance)
+        conn.identifier = '11183'
+        conn.name = 'gravity-falls-new.attack.kali.1'
+        conn.parent_identifier = '1991'
+
+        guac_data = {
+            'users': {
+                'alice': {
+                    'username': 'alice',
+                    'password': 'secret',
+                    'permissions': {
+                        'connectionPermissions': ['attack\\.kali'],
+                    },
+                }
+            }
+        }
+
+        new_users = NewUsers(
+            mock_gconn,
+            guac_data,
+            organization='gravity-falls-new',
+            connections=[group, conn],
+        )
+        new_users.create()
+
+        mock_gconn.create_user.assert_not_called()
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'alice', ['1991'], 'add', 'group'
+        )
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'alice', ['11183'], 'add', 'connection'
+        )
 
 
 if __name__ == '__main__':
