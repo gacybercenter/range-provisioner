@@ -7,9 +7,8 @@ from time import sleep
 from secrets import choice
 from string import ascii_letters, digits
 from typing import List, Dict, Set, Tuple, Any
-import guacamole
 from objects.connections import ConnectionGroup, ConnectionInstance, SharingProfile, Connection
-from utils import msg_format, parse
+from utils import guacamole, msg_format, parse
 
 
 class User:

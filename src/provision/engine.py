@@ -470,10 +470,12 @@ class ProvisionEngine:
 
                 if target in ["full", "guacamole"]:
                     g_cloud_name = guac_settings.get("cloud", "guacamole")
+                    g_timeout = guac_settings.get("timeout")
+                    g_conn_kwargs = {"timeout": g_timeout} if g_timeout is not None else {}
                     if g_cloud_name in self.clouds_dict:
-                        gconn = connections.guacamole_connection(g_cloud_name, self.clouds_dict[g_cloud_name], self.debug)
+                        gconn = connections.guacamole_connection(g_cloud_name, self.clouds_dict[g_cloud_name], self.debug, **g_conn_kwargs)
                     elif connections.has_guacamole_env_config():
-                        gconn = connections.guacamole_connection(g_cloud_name, {}, self.debug)
+                        gconn = connections.guacamole_connection(g_cloud_name, {}, self.debug, **g_conn_kwargs)
                     else:
                         raise KeyError(f"Guacamole cloud '{g_cloud_name}' not found in clouds configuration")
 

@@ -7,7 +7,7 @@ from unittest.mock import create_autospec
 # import yaml
 import pytest
 from openstack import connect
-from guacamole import session
+from src.utils.guacamole import session
 
 
 # with open('globals.yaml', 'r') as f:

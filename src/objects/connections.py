@@ -7,8 +7,7 @@ import ipaddress
 import os
 import re
 import openstack.connection
-import guacamole
-from utils import msg_format, parse
+from utils import guacamole, msg_format, parse
 
 
 def _is_ip_address(value: Any) -> bool:

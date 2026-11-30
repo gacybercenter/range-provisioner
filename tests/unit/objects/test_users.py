@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import MagicMock, Mock, patch
-from guacamole import session
+from src.utils.guacamole import session
 from src.objects.users import User, NewUsers
 from objects.connections import ConnectionGroup, ConnectionInstance
 

@@ -4,7 +4,7 @@ OpenStack and Guacamole connections
 
 import logging
 import os
-from guacamole import session
+from utils.guacamole import session
 from openstack import connect, enable_logging
 from utils.msg_format import error_msg, info_msg, success_msg, general_msg
 
@@ -130,6 +130,16 @@ def has_guacamole_env_config() -> bool:
     )
 
 
+def _parse_verify_env(value: str) -> bool | str:
+    """Parse ``GUAC_VERIFY`` env var into a bool or CA bundle path."""
+    lowered = value.strip().lower()
+    if lowered in ("true", "1", "yes"):
+        return True
+    if lowered in ("false", "0", "no"):
+        return False
+    return value
+
+
 def build_guacamole_config(guacamole_clouds: dict | None = None) -> dict:
     """Merge ``guacamole_clouds`` dict with ``GUAC_*`` environment overrides."""
     cfg = dict(guacamole_clouds or {})
@@ -143,12 +153,19 @@ def build_guacamole_config(guacamole_clouds: dict | None = None) -> dict:
         cfg["username"] = os.environ["GUAC_USERNAME"]
     if os.environ.get("GUAC_PASSWORD"):
         cfg["password"] = os.environ["GUAC_PASSWORD"]
+    if os.environ.get("GUAC_TIMEOUT"):
+        cfg["timeout"] = float(os.environ["GUAC_TIMEOUT"])
+    if os.environ.get("GUAC_VERIFY"):
+        cfg["verify"] = _parse_verify_env(os.environ["GUAC_VERIFY"])
+    if os.environ.get("GUAC_MAX_RETRIES"):
+        cfg["max_retries"] = int(os.environ["GUAC_MAX_RETRIES"])
     return cfg
 
 
 def guacamole_connection(cloud: str,
                          guacamole_clouds: dict | None = None,
-                         debug: bool = False):
+                         debug: bool = False,
+                         timeout: float | None = None):
     """
     A function to establish a connection with the Guacamole service.
 
@@ -157,6 +174,7 @@ def guacamole_connection(cloud: str,
         guacamole_clouds (dict): A dictionary containing the information needed
         to connect to the Guacamole service.
         debug (bool): A flag indicating whether debug logging should be enabled.
+        timeout (float, optional): Request timeout in seconds.
 
     Returns:
         object: The connection object if successful, otherwise None.
@@ -166,13 +184,23 @@ def guacamole_connection(cloud: str,
     endpoint = 'Connections'
     cfg = build_guacamole_config(guacamole_clouds)
 
+    session_kwargs = {}
+    effective_timeout = timeout if timeout is not None else cfg.get("timeout")
+    if effective_timeout is not None:
+        session_kwargs["timeout"] = effective_timeout
+    if "verify" in cfg:
+        session_kwargs["verify"] = cfg["verify"]
+    if "max_retries" in cfg:
+        session_kwargs["max_retries"] = cfg["max_retries"]
+
     # Connect to Guacamole
     general_msg(f"Connecting to Guacamole cloud '{cloud}'...",
                 endpoint)
     guacamole_connect = session(cfg['host'],
                                 cfg['data_source'],
                                 cfg['username'],
-                                cfg['password'])
+                                cfg['password'],
+                                **session_kwargs)
     if guacamole_connect:
         info_msg(f"Endpoint: {cfg['host']}",
                  endpoint,

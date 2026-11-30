@@ -22,6 +22,7 @@ class GuacamoleSettings(BaseModel):
     guac_file: str = Field(default="templates/guac.yaml", description="Path to Guacamole YAML template")
     org_name: Optional[str] = Field(default=None, description="Guacamole organization name")
     pause: float = Field(default=0.0, description="Pause between Guacamole actions in seconds")
+    timeout: Optional[float] = Field(default=None, gt=0, description="Guacamole API request timeout in seconds")
     parameters: Optional[List[Dict[str, Any]]] = Field(default=None, description="Overrides for Guacamole template parameters")
 
 

@@ -1,5 +1,5 @@
 import unittest
-from guacamole import session
+from src.utils.guacamole import session
 from unittest.mock import Mock
 from src.objects.connections import SharingProfile
 

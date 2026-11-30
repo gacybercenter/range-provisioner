@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock, patch
-from guacamole import session
+from src.utils.guacamole import session
 from src.objects.connections import ConnectionInstance
 
 
