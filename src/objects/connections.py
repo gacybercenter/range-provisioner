@@ -41,7 +41,16 @@ def _extract_server_ip(server: dict, network: str | None = None, ip_type: str | 
                 if entry.get('OS-EXT-IPS:type') == ip_type and entry.get('addr'):
                     return entry['addr']
 
-    return server.get('public_v4') or server.get('private_v4') or ''
+    ip_addr = server.get('public_v4') or server.get('private_v4')
+    if ip_addr:
+        return ip_addr
+
+    for entries in addrs_map.values():
+        for entry in entries or []:
+            if entry.get('addr'):
+                return entry['addr']
+
+    return ''
 
 
 class Connection:

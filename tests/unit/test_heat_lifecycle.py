@@ -80,6 +80,22 @@ class TestHeatLifecycle(unittest.TestCase):
         openstack_connection("openstack", {"auth": {"auth_url": "http://localhost:5000/v3"}}, timeout=45.0)
         mock_connect.assert_called_once_with(cloud="openstack", api_timeout=45.0)
 
+    @patch("src.provision.engine.guac.provision")
+    @patch("src.provision.engine.connections.guacamole_connection")
+    @patch("src.provision.engine.connections.openstack_connection")
+    def test_engine_connects_openstack_for_guacamole_target(self, mock_os, mock_guac, mock_guac_prov):
+        mock_os.return_value = MagicMock()
+        mock_guac.return_value = MagicMock()
+        engine = ProvisionEngine(
+            globals_config={"globals": {"organization": "test"}, "heat": {"cloud": "e1337"}, "guacamole": {"cloud": "e1337-guac"}},
+            clouds_config={"e1337": {"auth": {"auth_url": "http://os"}}, "e1337-guac": {"host": "http://guac"}},
+            dry_run=False,
+        )
+        res = engine.run(target="guacamole", action="create")
+        self.assertTrue(res.success)
+        mock_os.assert_called_once()
+        mock_guac.assert_called_once()
 
-if __name__ == "__main__":
+
+if __name__ == '__main__':
     unittest.main()

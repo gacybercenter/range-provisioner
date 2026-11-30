@@ -385,14 +385,19 @@ class ProvisionEngine:
                 oconn = MockOpenStackConnection()
                 gconn = MockGuacamoleSession()
             else:
-                if target in ["full", "heat", "swift"]:
+                if target in ["full", "heat", "swift", "guacamole"]:
                     cloud_name = heat_settings.get("cloud", "openstack")
                     if cloud_name in self.clouds_dict:
                         oconn = connections.openstack_connection(cloud_name, self.clouds_dict[cloud_name], self.debug, timeout=self.timeout)
                     elif os.environ.get("OS_TOKEN"):
                         oconn = connections.openstack_connection(cloud_name, {}, self.debug, timeout=self.timeout)
-                    else:
+                    elif target != "guacamole":
                         raise KeyError(f"OpenStack cloud '{cloud_name}' not found in clouds configuration")
+                    else:
+                        msg_format.warning_msg(
+                            f"OpenStack cloud '{cloud_name}' not configured; Guacamole will only use hardset IPs.",
+                            endpoint,
+                        )
 
                 if target in ["full", "guacamole"]:
                     g_cloud_name = guac_settings.get("cloud", "guacamole")

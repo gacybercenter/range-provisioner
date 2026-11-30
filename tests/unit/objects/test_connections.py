@@ -251,6 +251,39 @@ class TestConnectionManagerIPs(unittest.TestCase):
         mgr.update(delay=0)
         self.assertEqual(call_order, ['conn', 'group'])
 
+    def test_extract_server_ip_falls_back_to_addresses_map(self):
+        mock_gconn = Mock(session)
+        mock_oconn = Mock()
+        mock_oconn.list_servers.return_value = [
+            {
+                'name': 'gravity-falls-new.attack.kali.0',
+                'public_v4': None,
+                'private_v4': None,
+                'addresses': {
+                    'gravity-falls-new.attack.network': [
+                        {'addr': '172.16.1.10', 'OS-EXT-IPS:type': 'fixed'}
+                    ]
+                },
+            }
+        ]
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=mock_oconn,
+            conn_data={
+                'connectionTemplates': {
+                    'gravity-falls-new.attack.kali': {
+                        'pattern': 'gravity-falls-new.attack.kali',
+                        'protocol': 'rdp',
+                        'parent': 'ROOT',
+                    }
+                }
+            },
+            debug=False,
+        )
+        instances = [c for c in mgr.connections if isinstance(c, ConnectionInstance)]
+        self.assertEqual(len(instances), 1)
+        self.assertEqual(instances[0].parameters['hostname'], '172.16.1.10')
+
 
 if __name__ == '__main__':
     unittest.main()
