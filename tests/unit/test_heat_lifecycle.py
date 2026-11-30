@@ -1,0 +1,85 @@
+"""
+Unit tests for HeatStack lifecycle (rollback, timeout, environment_files)
+and ProvisionEngine retry/ignore-missing behavior.
+"""
+import unittest
+from unittest.mock import MagicMock, patch
+
+from src.objects.heat import HeatStack
+from src.provision.engine import ProvisionEngine
+from src.utils.connections import openstack_connection
+
+
+class TestHeatLifecycle(unittest.TestCase):
+    def test_heat_stack_create_passes_rollback_timeout_and_env_files(self):
+        mock_conn = MagicMock()
+        mock_conn.get_stack.return_value = None
+        mock_conn.create_stack.return_value = {"id": "stack-123"}
+
+        stack = HeatStack(
+            conn=mock_conn,
+            name="test-stack",
+            template_file="templates/main.yaml",
+            parameters={"username": "kali"},
+            debug=False,
+            environment_files=["templates/env.yaml"],
+            rollback=True,
+            timeout=180.0,
+        )
+        res = stack.create(delay=0)
+
+        self.assertEqual(res, {"id": "stack-123"})
+        mock_conn.create_stack.assert_called_once_with(
+            name="test-stack",
+            template_file="templates/main.yaml",
+            wait=True,
+            rollback=True,
+            environment_files=["templates/env.yaml"],
+            timeout_mins=3,
+            username="kali",
+        )
+
+    def test_heat_stack_rollback_stack(self):
+        mock_conn = MagicMock()
+        existing_stack = MagicMock(id="stack-123")
+        mock_conn.get_stack.return_value = existing_stack
+        mock_conn.orchestration.rollback_stack.return_value = existing_stack
+
+        stack = HeatStack(conn=mock_conn, name="test-stack")
+        res = stack.rollback_stack(delay=0)
+
+        self.assertEqual(res, existing_stack)
+        mock_conn.orchestration.rollback_stack.assert_called_once_with(existing_stack)
+
+    def test_engine_execute_step_retries_and_succeeds(self):
+        engine = ProvisionEngine(dry_run=False, retries=2)
+        calls = {"count": 0}
+
+        def flaky():
+            calls["count"] += 1
+            if calls["count"] < 3:
+                raise RuntimeError("transient 503")
+
+        with patch("src.provision.engine.time.sleep"):
+            engine._execute_step("Heat", flaky)
+
+        self.assertEqual(calls["count"], 3)
+
+    def test_engine_execute_step_ignore_missing_on_delete(self):
+        engine = ProvisionEngine(dry_run=False, ignore_missing=True)
+
+        def delete_missing():
+            raise RuntimeError("404 Resource Not Found")
+
+        # Should not raise when ignore_missing=True and is_delete=True
+        engine._execute_step("Heat", delete_missing, is_delete=True)
+
+    @patch("src.utils.connections.connect")
+    def test_openstack_connection_passes_api_timeout(self, mock_connect):
+        mock_connect.return_value = MagicMock()
+        openstack_connection("openstack", {"auth": {"auth_url": "http://localhost:5000/v3"}}, timeout=45.0)
+        mock_connect.assert_called_once_with(cloud="openstack", api_timeout=45.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

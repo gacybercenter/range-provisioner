@@ -29,9 +29,12 @@ class HeatSettings(BaseModel):
     cloud: str = Field(default="openstack", description="OpenStack cloud identifier in clouds.yaml")
     amount: int = Field(default=1, description="Number of Heat stacks to provision")
     heat_file: str = Field(default="templates/main.yaml", description="Path to Heat template YAML")
+    env_file: Optional[str] = Field(default=None, description="Path to Heat environment YAML")
     stack_name: Optional[str] = Field(default=None, description="Base stack name")
     stack_delay: float = Field(default=5.0, description="Delay between each stack creation in seconds")
     pause: float = Field(default=0.0, description="Pause between Heat API actions in seconds")
+    rollback: bool = Field(default=False, description="Enable automatic Heat rollback on failure")
+    concurrency: int = Field(default=1, ge=1, description="Max parallel workers for multi-stack operations")
     jinja: bool = Field(default=False, description="Render Heat template using Jinja2")
     parameters: Optional[List[Dict[str, Any]]] = Field(default=None, description="Overrides for Heat stack parameters")
 
@@ -56,6 +59,8 @@ class GuacConnectionTemplate(BaseModel):
     parent: Optional[str] = Field(default=None, description="Parent connection group name")
     pattern: Optional[str] = Field(default=None, description="Regex pattern to match server hostname/IP")
     protocol: str = Field(default="rdp", description="Protocol: rdp, ssh, vnc")
+    network: Optional[str] = Field(default=None, description="Neutron network name for multi-NIC IP selection")
+    ip_type: Optional[str] = Field(default=None, description="OpenStack IP type filter: fixed or floating")
     parameters: Dict[str, Any] = Field(default_factory=dict, description="Connection parameters")
 
 

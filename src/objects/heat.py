@@ -25,7 +25,8 @@ class HeatStack:
                  parameters: dict | None = None,
                  debug: bool = False,
                  environment_files: list[str] | None = None,
-                 rollback: bool = False):
+                 rollback: bool = False,
+                 timeout: float | None = None):
 
         self.conn = conn
         self.name = name
@@ -34,6 +35,7 @@ class HeatStack:
         self.debug = debug
         self.environment_files = environment_files
         self.rollback = rollback
+        self.timeout = timeout
         self.endpoint = 'Heat'
         self.stack = None
 
@@ -98,6 +100,8 @@ class HeatStack:
         }
         if self.environment_files:
             create_kwargs["environment_files"] = self.environment_files
+        if self.timeout is not None:
+            create_kwargs["timeout_mins"] = max(1, int(self.timeout // 60) or 1)
 
         if self.parameters is None:
             response = self.conn.create_stack(**create_kwargs)
@@ -169,6 +173,8 @@ class HeatStack:
         }
         if self.environment_files:
             update_kwargs["environment_files"] = self.environment_files
+        if self.timeout is not None:
+            update_kwargs["timeout_mins"] = max(1, int(self.timeout // 60) or 1)
 
         if self.parameters is None:
             response = self.conn.update_stack(**update_kwargs)

@@ -180,7 +180,8 @@ class ProvisionEngine:
                  retries: int = 0,
                  timeout: Optional[float] = None,
                  ignore_missing: bool = False,
-                 rollback: Optional[bool] = None):
+                 rollback: Optional[bool] = None,
+                 max_workers: Optional[int] = None):
         self.globals_path = globals_path
         self.clouds_path = clouds_path
         self.debug = debug
@@ -189,6 +190,7 @@ class ProvisionEngine:
         self.timeout = timeout
         self.ignore_missing = ignore_missing
         self.rollback = rollback
+        self.max_workers = max_workers
 
         self.globals_dict: Dict[str, Any] = globals_config or {}
         self.clouds_dict: Dict[str, Any] = clouds_config or {}
@@ -357,6 +359,10 @@ class ProvisionEngine:
 
             if self.rollback is not None:
                 heat_settings["rollback"] = self.rollback
+            if self.timeout is not None:
+                heat_settings["timeout"] = self.timeout
+            if self.max_workers is not None:
+                heat_settings["concurrency"] = self.max_workers
 
             if action:
                 if action == "create":
@@ -384,9 +390,9 @@ class ProvisionEngine:
                 if target in ["full", "heat", "swift"]:
                     cloud_name = heat_settings.get("cloud", "openstack")
                     if cloud_name in self.clouds_dict:
-                        oconn = connections.openstack_connection(cloud_name, self.clouds_dict[cloud_name], self.debug)
+                        oconn = connections.openstack_connection(cloud_name, self.clouds_dict[cloud_name], self.debug, timeout=self.timeout)
                     elif os.environ.get("OS_TOKEN"):
-                        oconn = connections.openstack_connection(cloud_name, {}, self.debug)
+                        oconn = connections.openstack_connection(cloud_name, {}, self.debug, timeout=self.timeout)
                     else:
                         raise KeyError(f"OpenStack cloud '{cloud_name}' not found in clouds configuration")
 

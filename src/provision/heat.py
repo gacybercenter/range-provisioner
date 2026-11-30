@@ -3,6 +3,7 @@ Handles the logic for provisioning Heat
 """
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from time import sleep
 from yaml import dump
 from tempfile import NamedTemporaryFile
@@ -118,6 +119,46 @@ def provision(conn: object,
     stack_delay = heat_globals.get('stack_delay', 0.1)
     rollback = bool(heat_globals.get('rollback', False))
     is_rollback = heat_globals.get('action') == 'rollback'
+    timeout = heat_globals.get('timeout')
+    max_workers = max(1, int(heat_globals.get('concurrency', 1) or 1))
+
+    def _run_stack(stack_name: str, tpl_path: str) -> None:
+        stack = HeatStack(conn,
+                          stack_name,
+                          tpl_path,
+                          updated_heat_params,
+                          debug,
+                          environment_files=env_files_list,
+                          rollback=rollback,
+                          timeout=timeout)
+        if is_rollback:
+            stack.rollback_stack(delay=pause)
+        elif update:
+            stack.update(delay=pause)
+        elif create:
+            stack.create(delay=pause)
+        else:
+            stack.delete(delay=pause)
+
+    def _dispatch_stacks(tpl_path: str) -> None:
+        if max_workers > 1 and len(stack_names) > 1:
+            workers = min(max_workers, len(stack_names))
+            msg_format.general_msg(f"Running {len(stack_names)} stacks with {workers} parallel workers...", endpoint)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = []
+                for idx, s_name in enumerate(stack_names):
+                    if idx > 0 and stack_delay > 0:
+                        sleep(stack_delay)
+                    futures.append(pool.submit(_run_stack, s_name, tpl_path))
+                for fut in as_completed(futures):
+                    fut.result()
+        else:
+            for s_name in stack_names:
+                _run_stack(s_name, tpl_path)
+                if stack_delay > 0 and s_name != stack_names[-1]:
+                    msg_format.general_msg(f"Pausing for {stack_delay} seconds...",
+                                           endpoint)
+                    sleep(stack_delay)
 
     if jinja:
         msg_format.general_msg(f"Using Jinja for {endpoint} template.",
@@ -129,54 +170,14 @@ def provision(conn: object,
             msg_format.info_msg(f"Created temporary Jinja file '{temp_file.name}'.",
                                 endpoint,
                                 debug)
-            for stack_name in stack_names:
-                stack = HeatStack(conn,
-                                  stack_name,
-                                  temp_heat_file,
-                                  updated_heat_params,
-                                  debug,
-                                  environment_files=env_files_list,
-                                  rollback=rollback)
-                if is_rollback:
-                    stack.rollback_stack(delay=pause)
-                elif update:
-                    stack.update(delay=pause)
-                elif create:
-                    stack.create(delay=pause)
-                else:
-                    stack.delete(delay=pause)
+            _dispatch_stacks(temp_heat_file)
 
-                if stack_delay > 0 and stack_name != stack_names[-1]:
-                    msg_format.general_msg(f"Pausing for {stack_delay} seconds...",
-                                           endpoint)
-                    sleep(stack_delay)
-    
         os.remove(temp_file.name)
         msg_format.info_msg(f"Deleted temporary Jinja file '{temp_file.name}'.",
                             endpoint,
                             debug)
     else:
-        for stack_name in stack_names:
-            stack = HeatStack(conn,
-                              stack_name,
-                              heat_file,
-                              updated_heat_params,
-                              debug,
-                              environment_files=env_files_list,
-                              rollback=rollback)
-            if is_rollback:
-                stack.rollback_stack(delay=pause)
-            elif update:
-                stack.update(delay=pause)
-            elif create:
-                stack.create(delay=pause)
-            else:
-                stack.delete(delay=pause)
-
-            if stack_delay > 0 and stack_name != stack_names[-1]:
-                msg_format.general_msg(f"Pausing for {stack_delay} seconds...",
-                                       endpoint)
-                sleep(stack_delay)
+        _dispatch_stacks(heat_file)
 
     msg_format.success_msg(f"{endpoint} provisioning complete.",
                            endpoint)

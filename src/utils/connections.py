@@ -64,7 +64,8 @@ def build_openstack_token_kwargs(openstack_clouds: dict | None = None) -> dict:
 
 def openstack_connection(cloud: str,
                          openstack_clouds: dict | None = None,
-                         debug: bool = False):
+                         debug: bool = False,
+                         timeout: float | None = None):
     """
     A function to establish a connection to OpenStack.
 
@@ -93,9 +94,15 @@ def openstack_connection(cloud: str,
                 endpoint)
 
     if os.environ.get("OS_TOKEN"):
-        openstack_connect = connect(**build_openstack_token_kwargs(openstack_clouds))
+        conn_kwargs = build_openstack_token_kwargs(openstack_clouds)
+        if timeout is not None:
+            conn_kwargs["api_timeout"] = timeout
+        openstack_connect = connect(**conn_kwargs)
     else:
-        openstack_connect = connect(cloud=cloud)
+        if timeout is not None:
+            openstack_connect = connect(cloud=cloud, api_timeout=timeout)
+        else:
+            openstack_connect = connect(cloud=cloud)
 
     if openstack_connect:
         auth_url = (

@@ -121,10 +121,11 @@ def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
 @click.option("--timeout", type=float, default=None, help="Optional timeout hint in seconds.")
 @click.option("--ignore-missing", is_flag=True, default=False, help="Ignore missing resources during delete.")
 @click.option("--rollback/--no-rollback", default=None, help="Enable or disable automatic Heat stack rollback on create/update failure.")
+@click.option("--max-workers", type=int, default=None, help="Max parallel workers for multi-stack Heat operations.")
 @click.option("--export-users", "export_path", default=None, help="Export generated users to CSV/JSON file path.")
 @click.option("--json", "json_output", is_flag=True, default=False, help="Emit machine-readable JSON summary to stdout.")
 @click.option("--quiet", "-q", is_flag=True, default=False, help="Suppress Rich banner and progress panels.")
-def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, retries, timeout, ignore_missing, rollback, export_path, json_output, quiet):
+def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, retries, timeout, ignore_missing, rollback, max_workers, export_path, json_output, quiet):
     """Deploy, update, or tear down a cyber range."""
     def _handle_sigterm(signum, frame):
         if json_output:
@@ -149,6 +150,7 @@ def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, re
         timeout=timeout,
         ignore_missing=ignore_missing,
         rollback=rollback,
+        max_workers=max_workers,
     )
     result = engine.run(target=target, action=action, delay_override=delay)
 
