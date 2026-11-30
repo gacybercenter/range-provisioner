@@ -64,7 +64,13 @@ def load_yaml_file(file_name: str,
         return {}
 
     if template_dir:
-        yaml_file_path = f"{template_dir}/{file_name}"
+        candidate = os.path.join(template_dir, file_name)
+        if not os.path.exists(candidate) and os.path.exists(file_name):
+            template_dir = os.path.dirname(file_name) or '.'
+            file_name = os.path.basename(file_name)
+            yaml_file_path = os.path.join(template_dir, file_name)
+        else:
+            yaml_file_path = candidate
     else:
         template_dir = '.'
         yaml_file_path = file_name

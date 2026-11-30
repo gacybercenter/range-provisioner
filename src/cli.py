@@ -4,9 +4,11 @@ Built with Click and Rich for powerful, beautiful terminal interactions.
 """
 import os
 import sys
+import io
 import json
 import csv
 import signal
+import contextlib
 from typing import Optional
 
 _src_dir = os.path.dirname(os.path.abspath(__file__))
@@ -78,7 +80,8 @@ def cli(workdir):
 def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
     """Preview stacks, containers, and Guacamole objects to be created or deleted."""
     engine = ProvisionEngine(globals_path=config_file, clouds_path=clouds, dry_run=dry_run)
-    plan = engine.plan(target=target, action=action)
+    with (contextlib.redirect_stdout(io.StringIO()) if json_output else contextlib.nullcontext()):
+        plan = engine.plan(target=target, action=action)
     payload = {
         "target": plan.target,
         "action": plan.action,
@@ -152,10 +155,10 @@ def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, re
         rollback=rollback,
         max_workers=max_workers,
     )
-    result = engine.run(target=target, action=action, delay_override=delay)
-
-    if result.success and export_path:
-        _export_users_from_config(config_file, export_path)
+    with (contextlib.redirect_stdout(io.StringIO()) if json_output else contextlib.nullcontext()):
+        result = engine.run(target=target, action=action, delay_override=delay)
+        if result.success and export_path:
+            _export_users_from_config(config_file, export_path)
 
     if json_output:
         click.echo(json.dumps({

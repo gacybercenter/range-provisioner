@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 from guacamole import session
-from src.objects.connections import Connection, Connections, ConnectionInstance
+from src.objects.connections import Connection, NewConnections, ConnectionInstance
 
 class TestConnection(unittest.TestCase):
 
@@ -106,15 +106,14 @@ class TestConnection(unittest.TestCase):
 
 class TestConnectionManagerIPs(unittest.TestCase):
 
-    def _make_manager(self, templates: dict) -> Connections:
+    def _make_manager(self, templates: dict) -> NewConnections:
         mock_gconn = Mock(session)
         mock_oconn = Mock()
         conn_data = {'connectionTemplates': templates}
-        return Connections(
+        return NewConnections(
             gconn=mock_gconn,
             oconn=mock_oconn,
             conn_data=conn_data,
-            defaults={},
             debug=False,
         )
 
@@ -128,23 +127,34 @@ class TestConnectionManagerIPs(unittest.TestCase):
                 'attributes': {'guacd-hostname': '10.20.30.40'},
             }
         })
-        mgr._create_connections(addresses={})
         instances = [c for c in mgr.connections if isinstance(c, ConnectionInstance)]
         self.assertEqual(len(instances), 1)
         self.assertEqual(instances[0].parameters['hostname'], '192.168.50.10')
         self.assertEqual(instances[0].attributes['guacd-hostname'], '10.20.30.40')
 
     def test_hardset_hostname_ip_not_overwritten_when_server_matches(self):
-        mgr = self._make_manager({
-            'kali_box': {
-                'pattern': 'kali',
-                'protocol': 'ssh',
-                'parent': 'ROOT',
-                'parameters': {'hostname': '172.16.0.99'},
-                'attributes': {'guacd-hostname': '10.0.0.2'},
-            }
-        })
-        mgr._create_connections(addresses={'kali-1': '10.1.1.5', 'guacd-node': '10.1.1.2'})
+        mock_gconn = Mock(session)
+        mock_oconn = Mock()
+        mock_oconn.list_servers.return_value = [
+            {'name': 'kali-1', 'public_v4': '10.1.1.5', 'addresses': {}},
+            {'name': 'guacd-node', 'public_v4': '10.1.1.2', 'addresses': {}},
+        ]
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=mock_oconn,
+            conn_data={
+                'connectionTemplates': {
+                    'kali_box': {
+                        'pattern': 'kali',
+                        'protocol': 'ssh',
+                        'parent': 'ROOT',
+                        'parameters': {'hostname': '172.16.0.99'},
+                        'attributes': {'guacd-hostname': '10.0.0.2'},
+                    }
+                }
+            },
+            debug=False,
+        )
         instances = [c for c in mgr.connections if isinstance(c, ConnectionInstance)]
         self.assertEqual(len(instances), 1)
         self.assertEqual(instances[0].parameters['hostname'], '172.16.0.99')
@@ -164,7 +174,7 @@ class TestConnectionManagerIPs(unittest.TestCase):
                 },
             }
         ]
-        mgr = Connections(
+        mgr = NewConnections(
             gconn=mock_gconn,
             oconn=mock_oconn,
             conn_data={
@@ -179,10 +189,8 @@ class TestConnectionManagerIPs(unittest.TestCase):
                     }
                 },
             },
-            defaults={},
             debug=False,
         )
-        mgr._create_connections({'kali-1': '203.0.113.10'})
         instances = [c for c in mgr.connections if isinstance(c, ConnectionInstance)]
         self.assertEqual(len(instances), 1)
         self.assertEqual(instances[0].parameters['hostname'], '10.99.0.10')
