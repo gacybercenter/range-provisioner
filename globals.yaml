@@ -24,7 +24,7 @@ heat:
   cloud: gcr # name of cloud to use
   heat_file: templates/main.yaml # name of heat config file
   env_file: templates/env.yaml # optional Heat environment file for OpenStack build variables
-  stack_name: stack # name of the heat stack. Default is organization's name
+  # stack_name: stack # name of the heat stack. Default is globals.organization
   pause: 0.5 # pause between each heat action/stack in seconds
   rollback: False # enable automatic Heat rollback on stack failure
   jinja: True # use jinja (True) or not (False)
