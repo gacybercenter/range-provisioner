@@ -96,6 +96,28 @@ class TestHeatLifecycle(unittest.TestCase):
         mock_os.assert_called_once()
         mock_guac.assert_called_once()
 
+    def test_dry_run_discovers_mock_servers_from_guac_templates(self):
+        engine = ProvisionEngine(
+            globals_config={
+                "globals": {"organization": "gravity-falls-new", "amount": 1},
+                "heat": {"provision": False},
+                "guacamole": {
+                    "provision": True,
+                    "conn_params": {
+                        "groups": {"gravity-falls-new": {"parent": "ROOT"}},
+                        "connectionTemplates": {
+                            "gravity-falls-new.attack.kali": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.attack.kali"},
+                            "gravity-falls-new.shack.webserver": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.shack.webserver"},
+                            "gravity-falls-new.ctfd": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.ctfd"},
+                        },
+                    },
+                },
+            },
+            dry_run=True,
+        )
+        res = engine.run(target="guacamole", action="create")
+        self.assertTrue(res.success)
+
 
 if __name__ == '__main__':
     unittest.main()

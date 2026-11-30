@@ -53,14 +53,26 @@ class ProvisioningResult:
 
 
 class MockOpenStackConnection:
-    def __init__(self):
+    def __init__(self, organization: str = "automation", server_names: Optional[List[str]] = None):
         self.orchestration = self
         self.object_store = self
+        self.organization = organization
+        self.server_names = server_names or []
 
     def list_servers(self, filters=None):
+        names = self.server_names or [
+            f"{self.organization}.server.1",
+            f"{self.organization}.server.2",
+        ]
         return [
-            {"id": "mock-srv-1", "name": "automation.server.1", "public_v4": "192.168.1.101", "private_v4": "10.0.0.101"},
-            {"id": "mock-srv-2", "name": "automation.server.2", "public_v4": "192.168.1.102", "private_v4": "10.0.0.102"},
+            {
+                "id": f"mock-srv-{idx}",
+                "name": s_name,
+                "public_v4": f"192.168.1.{100 + idx}",
+                "private_v4": f"10.0.0.{100 + idx}",
+                "addresses": {"default": [{"addr": f"10.0.0.{100 + idx}", "OS-EXT-IPS:type": "fixed"}]},
+            }
+            for idx, s_name in enumerate(names, start=1)
         ]
 
     def get_server(self, name_or_id):
@@ -133,6 +145,20 @@ class MockGuacamoleSession:
     def create_connection(self, name, protocol, parent, parameters, attributes):
         self.created_conns.append(name)
         return {"identifier": f"mock-conn-{name}", "name": name, "parentIdentifier": parent}
+
+    def manage_connection(self, method, protocol, name, parent, parameters=None, attributes=None, identifier=None):
+        if method == "create":
+            return self.create_connection(name, protocol, parent, parameters or {}, attributes or {})
+        return {"identifier": identifier or f"mock-conn-{name}", "name": name, "parentIdentifier": parent}
+
+    def detail_connection(self, identifier):
+        return {}
+
+    def manage_sharing_profile(self, method, name, primary_connection_identifier, parameters=None, identifier=None):
+        return {"identifier": identifier or f"mock-sp-{name}", "name": name}
+
+    def detail_sharing_profile(self, identifier):
+        return {}
 
     def update_connection(self, identifier, name, protocol, parent, parameters, attributes):
         return {"identifier": identifier, "name": name}
@@ -385,7 +411,29 @@ class ProvisionEngine:
 
             if self.dry_run:
                 msg_format.general_msg("[DRY-RUN] Simulating API connections...", endpoint)
-                oconn = MockOpenStackConnection()
+                org_name = globals_settings.get("organization", "automation")
+                mock_names: List[str] = []
+                try:
+                    c_params = guac_settings.get("conn_params")
+                    if not c_params and guac_settings.get("guac_file"):
+                        ctx = load_template.build_guac_context(globals_settings, guac_settings, heat_settings)
+                        c_params = load_template.load_yaml_file(
+                            guac_settings["guac_file"],
+                            globals_settings.get("template_dir"),
+                            False,
+                            context=ctx,
+                        )
+                    if isinstance(c_params, dict):
+                        for tkey, tval in (c_params.get("connectionTemplates") or {}).items():
+                            mock_names.append(tkey)
+                        guacd_host = (c_params.get("guacd") or {}).get("hostname") or (
+                            (c_params.get("defaults") or {}).get("connectionTemplates", {}).get("attributes", {}).get("guacd-hostname")
+                        )
+                        if guacd_host and guacd_host not in mock_names:
+                            mock_names.append(f"{org_name}.{guacd_host}")
+                except Exception:
+                    pass
+                oconn = MockOpenStackConnection(organization=org_name, server_names=mock_names)
                 gconn = MockGuacamoleSession()
             else:
                 if target in ["full", "heat", "swift", "guacamole"]:
