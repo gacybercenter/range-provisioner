@@ -197,6 +197,18 @@ class MockGuacamoleSession:
     def detail_user_permissions(self, username):
         return {}
 
+    def update_connection_permissions(self, username, permissions, operation, connection_type):
+        return {"username": username, "operation": operation, "type": connection_type}
+
+    def update_user_group(self, username, permissions, operation):
+        return {"username": username, "operation": operation}
+
+    def update_user_permissions(self, username, permissions, operation):
+        return {"username": username, "operation": operation}
+
+    def detail_user_permissions(self, username):
+        return {}
+
     def assign_user_permissions(self, username, permissions):
         return None
 

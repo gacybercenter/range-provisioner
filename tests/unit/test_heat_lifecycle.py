@@ -114,6 +114,13 @@ class TestHeatLifecycle(unittest.TestCase):
                             "gravity-falls-new.shack.webserver": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.shack.webserver"},
                             "gravity-falls-new.ctfd": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.ctfd"},
                         },
+                        "users": {
+                            "gravity-falls-new.user": {
+                                "username": "gravity-falls-new.user",
+                                "password": "pass",
+                                "permissions": {"connectionPermissions": ["gravity-falls-new.attack.kali"]},
+                            }
+                        },
                     },
                 },
             },
