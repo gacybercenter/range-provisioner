@@ -146,18 +146,24 @@ class MockGuacamoleSession:
         self.created_conns.append(name)
         return {"identifier": f"mock-conn-{name}", "name": name, "parentIdentifier": parent}
 
-    def manage_connection(self, method, protocol, name, parent, parameters=None, attributes=None, identifier=None):
-        if method == "create":
+    def manage_connection(self, protocol, name, parent, identifier=None, parameters=None, attributes=None):
+        if not identifier:
             return self.create_connection(name, protocol, parent, parameters or {}, attributes or {})
-        return {"identifier": identifier or f"mock-conn-{name}", "name": name, "parentIdentifier": parent}
+        return {"identifier": identifier, "name": name, "parentIdentifier": parent}
 
-    def detail_connection(self, identifier):
+    def detail_connection(self, identifier, key=None):
         return {}
 
-    def manage_sharing_profile(self, method, name, primary_connection_identifier, parameters=None, identifier=None):
-        return {"identifier": identifier or f"mock-sp-{name}", "name": name}
+    def create_sharing_profile(self, parent_identifier, name, parameters=None):
+        return {"identifier": f"mock-sp-{name}", "name": name, "primaryConnectionIdentifier": parent_identifier}
 
-    def detail_sharing_profile(self, identifier):
+    def update_sharing_profile(self, identifier, parent_identifier, name, parameters=None):
+        return {"identifier": identifier, "name": name, "primaryConnectionIdentifier": parent_identifier}
+
+    def delete_sharing_profile(self, identifier):
+        return None
+
+    def detail_sharing_profile(self, identifier, key=None):
         return {}
 
     def update_connection(self, identifier, name, protocol, parent, parameters, attributes):

@@ -106,7 +106,11 @@ class TestHeatLifecycle(unittest.TestCase):
                     "conn_params": {
                         "groups": {"gravity-falls-new": {"parent": "ROOT"}},
                         "connectionTemplates": {
-                            "gravity-falls-new.attack.kali": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.attack.kali"},
+                            "gravity-falls-new.attack.kali": {
+                                "parent": "gravity-falls-new",
+                                "pattern": "gravity-falls-new.attack.kali",
+                                "sharingProfiles": [{"parameters": {"read-only": "true"}}],
+                            },
                             "gravity-falls-new.shack.webserver": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.shack.webserver"},
                             "gravity-falls-new.ctfd": {"parent": "gravity-falls-new", "pattern": "gravity-falls-new.ctfd"},
                         },
