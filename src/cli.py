@@ -70,7 +70,7 @@ def cli(workdir):
 
 @cli.command("plan")
 @click.option("--target", "-t", type=click.Choice(["full", "heat", "guacamole", "swift"]), default="full", help="Provisioning target.")
-@click.option("--action", "-a", type=click.Choice(["create", "update", "delete"]), default="create", help="Action to preview.")
+@click.option("--action", "-a", type=click.Choice(["create", "update", "delete", "rollback"]), default="create", help="Action to preview.")
 @click.option("--config", "-c", "config_file", default="globals.yaml", help="Path to globals.yaml configuration.")
 @click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml credentials.")
 @click.option("--dry-run", is_flag=True, default=False, help="Preview plan in dry-run mode.")
@@ -111,7 +111,7 @@ def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
 
 @cli.command("provision")
 @click.option("--target", "-t", type=click.Choice(["full", "heat", "guacamole", "swift"]), default="full", help="Provisioning target.")
-@click.option("--action", "-a", type=click.Choice(["create", "update", "delete"]), default="create", help="Action to perform.")
+@click.option("--action", "-a", type=click.Choice(["create", "update", "delete", "rollback"]), default="create", help="Action to perform.")
 @click.option("--config", "-c", "config_file", default="globals.yaml", help="Path to globals.yaml configuration.")
 @click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml credentials.")
 @click.option("--dry-run", is_flag=True, default=False, help="Simulate execution without modifying real cloud resources.")
@@ -120,10 +120,11 @@ def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
 @click.option("--retries", type=int, default=0, help="Number of retries for transient cloud/API failures.")
 @click.option("--timeout", type=float, default=None, help="Optional timeout hint in seconds.")
 @click.option("--ignore-missing", is_flag=True, default=False, help="Ignore missing resources during delete.")
+@click.option("--rollback/--no-rollback", default=None, help="Enable or disable automatic Heat stack rollback on create/update failure.")
 @click.option("--export-users", "export_path", default=None, help="Export generated users to CSV/JSON file path.")
 @click.option("--json", "json_output", is_flag=True, default=False, help="Emit machine-readable JSON summary to stdout.")
 @click.option("--quiet", "-q", is_flag=True, default=False, help="Suppress Rich banner and progress panels.")
-def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, retries, timeout, ignore_missing, export_path, json_output, quiet):
+def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, retries, timeout, ignore_missing, rollback, export_path, json_output, quiet):
     """Deploy, update, or tear down a cyber range."""
     def _handle_sigterm(signum, frame):
         if json_output:
@@ -147,6 +148,7 @@ def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, re
         retries=retries,
         timeout=timeout,
         ignore_missing=ignore_missing,
+        rollback=rollback,
     )
     result = engine.run(target=target, action=action, delay_override=delay)
 

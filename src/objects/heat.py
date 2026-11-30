@@ -24,7 +24,8 @@ class HeatStack:
                  template_file: str | None = None,
                  parameters: dict | None = None,
                  debug: bool = False,
-                 environment_files: list[str] | None = None):
+                 environment_files: list[str] | None = None,
+                 rollback: bool = False):
 
         self.conn = conn
         self.name = name
@@ -32,6 +33,7 @@ class HeatStack:
         self.parameters = parameters
         self.debug = debug
         self.environment_files = environment_files
+        self.rollback = rollback
         self.endpoint = 'Heat'
         self.stack = None
 
@@ -92,7 +94,7 @@ class HeatStack:
             "name": self.name,
             "template_file": self.template_file,
             "wait": True,
-            "rollback": False,
+            "rollback": self.rollback,
         }
         if self.environment_files:
             create_kwargs["environment_files"] = self.environment_files
@@ -163,7 +165,7 @@ class HeatStack:
             "name_or_id": self.name,
             "template_file": self.template_file,
             "wait": True,
-            "rollback": False,
+            "rollback": self.rollback,
         }
         if self.environment_files:
             update_kwargs["environment_files"] = self.environment_files
@@ -188,6 +190,28 @@ class HeatStack:
                             self.endpoint,
                             self.debug)
 
+        return response
+
+    def rollback_stack(self, delay: float = 0):
+        """
+        Rolls back an existing Heat stack to its previous state.
+        """
+        if not self.stack:
+            msg_format.error_msg(f"Stack '{self.name}' doesn't exist for rollback.",
+                                 self.endpoint)
+            return None
+
+        msg_format.general_msg(f"Rolling back stack '{self.name}'...",
+                               self.endpoint)
+        response = self.conn.orchestration.rollback_stack(self.stack)
+        sleep(delay)
+
+        self.stack = response
+        msg_format.success_msg(f"Rolled back stack '{self.name}'",
+                               self.endpoint)
+        msg_format.info_msg(response,
+                            self.endpoint,
+                            self.debug)
         return response
 
     def get_ip_addresses(self, delay: float = 0):

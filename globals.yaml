@@ -24,6 +24,7 @@ heat:
   stack_name: stack # name of the heat stack. Default is organization's name
   stack_delay: 30 # delay between each heat stack in seconds
   pause: 0.5 # pause between each heat action in seconds
+  rollback: False # enable automatic Heat rollback on stack failure
   jinja: True # use jinja (True) or not (False)
   parameters: # Update existing heat parameters
   - username: test

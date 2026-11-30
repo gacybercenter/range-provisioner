@@ -61,6 +61,13 @@ class TestCLI(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertTrue(data["dry_run"])
 
+    def test_cli_provision_rollback_dry_run_json(self):
+        result = self.runner.invoke(cli, ["provision", "--target", "heat", "--action", "rollback", "--rollback", "--dry-run", "--config", "globals.yaml", "--json"])
+        self.assertEqual(result.exit_code, 0)
+        data = json.loads(result.output)
+        self.assertTrue(data["success"])
+        self.assertEqual(data["action"], "rollback")
+
 
 if __name__ == "__main__":
     unittest.main()

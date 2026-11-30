@@ -179,7 +179,8 @@ class ProvisionEngine:
                  dry_run: bool = False,
                  retries: int = 0,
                  timeout: Optional[float] = None,
-                 ignore_missing: bool = False):
+                 ignore_missing: bool = False,
+                 rollback: Optional[bool] = None):
         self.globals_path = globals_path
         self.clouds_path = clouds_path
         self.debug = debug
@@ -187,6 +188,7 @@ class ProvisionEngine:
         self.retries = max(0, retries)
         self.timeout = timeout
         self.ignore_missing = ignore_missing
+        self.rollback = rollback
 
         self.globals_dict: Dict[str, Any] = globals_config or {}
         self.clouds_dict: Dict[str, Any] = clouds_config or {}
@@ -353,6 +355,9 @@ class ProvisionEngine:
                 if swift_settings:
                     swift_settings["pause"] = 0
 
+            if self.rollback is not None:
+                heat_settings["rollback"] = self.rollback
+
             if action:
                 if action == "create":
                     globals_settings["provision"] = True
@@ -362,6 +367,9 @@ class ProvisionEngine:
                     globals_settings["provision"] = True
                     heat_settings["update"] = True
                     guac_settings["update"] = True
+                elif action == "rollback":
+                    globals_settings["provision"] = True
+                    heat_settings["action"] = "rollback"
                 elif action == "delete":
                     globals_settings["provision"] = False
 

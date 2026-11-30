@@ -116,6 +116,8 @@ def provision(conn: object,
     jinja = heat_globals.get('jinja', False)
     pause = heat_globals.get('pause', 0.1)
     stack_delay = heat_globals.get('stack_delay', 0.1)
+    rollback = bool(heat_globals.get('rollback', False))
+    is_rollback = heat_globals.get('action') == 'rollback'
 
     if jinja:
         msg_format.general_msg(f"Using Jinja for {endpoint} template.",
@@ -133,8 +135,11 @@ def provision(conn: object,
                                   temp_heat_file,
                                   updated_heat_params,
                                   debug,
-                                  environment_files=env_files_list)
-                if update:
+                                  environment_files=env_files_list,
+                                  rollback=rollback)
+                if is_rollback:
+                    stack.rollback_stack(delay=pause)
+                elif update:
                     stack.update(delay=pause)
                 elif create:
                     stack.create(delay=pause)
@@ -157,8 +162,11 @@ def provision(conn: object,
                               heat_file,
                               updated_heat_params,
                               debug,
-                              environment_files=env_files_list)
-            if update:
+                              environment_files=env_files_list,
+                              rollback=rollback)
+            if is_rollback:
+                stack.rollback_stack(delay=pause)
+            elif update:
                 stack.update(delay=pause)
             elif create:
                 stack.create(delay=pause)
