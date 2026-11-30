@@ -12,6 +12,41 @@ from objects.users import NewUsers, CurrentUsers
 from objects.connections import NewConnections, CurrentConnections
 
 
+def _delete_guacamole(gconn: object,
+                      conn_params: dict,
+                      org_name: str,
+                      pause: float,
+                      debug: bool) -> None:
+    """Safely delete Guacamole groups, ROOT connections, and organization users."""
+    groups_cfg = conn_params.get('groups') or {}
+    root_groups = [
+        group
+        for group, data in groups_cfg.items()
+        if isinstance(data, dict) and data.get('parent') == 'ROOT'
+    ]
+    root_conns = [
+        (cdata or {}).get('name', cname)
+        for cname, cdata in (conn_params.get('connectionTemplates') or {}).items()
+        if not root_groups or (cdata or {}).get('parent', 'ROOT') == 'ROOT'
+    ]
+    targets = root_groups + [c for c in root_conns if c not in root_groups]
+
+    if targets:
+        try:
+            CurrentConnections(gconn, 'ROOT', targets, debug).delete(delay=pause)
+        except Exception as exc:
+            msg_format.warning_msg(f"Connection cleanup warning: {exc}", "Guacamole")
+    else:
+        msg_format.info_msg("No ROOT connection groups or templates specified for deletion.",
+                            "Guacamole",
+                            debug)
+
+    try:
+        CurrentUsers(gconn, org_name, debug).delete(delay=pause)
+    except Exception as exc:
+        msg_format.warning_msg(f"User cleanup warning: {exc}", "Guacamole")
+
+
 def provision(oconn: object,
               gconn: object,
               globals_dict: dict,
@@ -75,39 +110,7 @@ def provision(oconn: object,
         return
 
     if not create:
-        groups_cfg = conn_params.get('groups') or {}
-        names = [
-            group
-            for group, data in groups_cfg.items()
-            if isinstance(data, dict) and data.get('parent') == 'ROOT'
-        ]
-
-        if names:
-            current_connections = CurrentConnections(gconn,
-                                                     'ROOT',
-                                                     names,
-                                                     debug)
-            current_connections.delete(delay=pause)
-        elif conn_params.get('connectionTemplates'):
-            conn_names = [
-                (cdata or {}).get('name', cname)
-                for cname, cdata in conn_params['connectionTemplates'].items()
-            ]
-            current_connections = CurrentConnections(gconn,
-                                                     'ROOT',
-                                                     conn_names,
-                                                     debug)
-            current_connections.delete(delay=pause)
-        else:
-            msg_format.info_msg("No ROOT connection groups or templates specified for deletion.",
-                                "Guacamole",
-                                debug)
-
-        current_users = CurrentUsers(gconn,
-                                     org_name,
-                                     debug)
-        current_users.delete(delay=pause)
-
+        _delete_guacamole(gconn, conn_params, org_name, pause, debug)
     else:
         new_connections = NewConnections(gconn,
                                          oconn,

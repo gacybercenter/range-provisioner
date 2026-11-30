@@ -609,33 +609,88 @@ class NewConnections():
                 msg_format.info_msg(f"Could not query OpenStack server list: {e}", self.endpoint, self.debug)
         self._create_connections(addresses)
 
+    def _sync_connections(self,
+                          prune_stale: bool = False,
+                          delay: float = 0) -> None:
+        """
+        Idempotently create or update Guacamole groups, connections, and sharing profiles.
+        When ``prune_stale`` is True, removes existing objects not in ``self.connections``
+        (children before parents).
+        """
+        conns_by_ids = {}
+        conn_map = {'ROOT': 'ROOT'}
+        active_ids = set()
+
+        for conn in self.current_connections:
+            if conn.identifier:
+                conns_by_ids[conn.identifier] = conn
+                conn_map.setdefault(conn.name, conn.identifier)
+
+        for conn in self.connections:
+            if not conn.parent_identifier:
+                conn.parent_identifier = 'ROOT'
+            elif not str(conn.parent_identifier).isnumeric():
+                conn.parent_identifier = conn_map.get(conn.parent_identifier, 'ROOT')
+
+            existing_id = conn_map.get(conn.name)
+            if existing_id:
+                conn.identifier = existing_id
+                active_ids.add(existing_id)
+                old_conn = conns_by_ids.get(existing_id)
+                if prune_stale:
+                    if old_conn == conn:
+                        msg_format.general_msg(
+                            f"No changes needed for {type(conn).__name__} '{conn.name}'",
+                            self.endpoint,
+                        )
+                    else:
+                        conn.update(delay=delay)
+                else:
+                    msg_format.info_msg(
+                        f"{type(conn).__name__} '{conn.name}' already exists (id={existing_id}); reusing.",
+                        self.endpoint,
+                        self.debug,
+                    )
+            else:
+                conn.create(delay=delay)
+                if conn.identifier:
+                    active_ids.add(conn.identifier)
+
+            if conn.identifier:
+                conn_map[conn.name] = conn.identifier
+
+        if prune_stale:
+            # Delete children (SharingProfile -> ConnectionInstance -> ConnectionGroup) before parents
+            delete_order = {SharingProfile: 0, ConnectionInstance: 1, ConnectionGroup: 2}
+            stale = sorted(
+                (c for c in self.current_connections if c.identifier and c.identifier not in active_ids),
+                key=lambda c: delete_order.get(type(c), 1),
+            )
+            for conn in stale:
+                conn.delete(delay=delay)
+
     def create(self,
                delay: float = 0):
         """
-        Creates the Guacamole connections
+        Idempotently creates the Guacamole connections.
         """
         msg_format.general_msg("Creating connections...",
                                self.endpoint)
-        identifier_map = {}
-        for conn in self.connections:
-            if not conn.parent_identifier.isnumeric():
-                conn.parent_identifier = identifier_map.get(
-                    conn.parent_identifier, 'ROOT'
-                )
-            conn.create(delay=delay)
-            identifier_map[conn.name] = conn.identifier
-        
+        self._sync_connections(prune_stale=False, delay=delay)
         msg_format.success_msg("Created connections.",
                                self.endpoint)
 
     def delete(self, delay: float = 0):
         """
-        Deletes the Guacamole connections
+        Deletes the Guacamole connections and groups.
         """
         msg_format.general_msg("Deleting connections...",
                                self.endpoint)
-        for groups in self.parent_groups:
-            groups.delete(delay=delay)
+        for group in self.parent_groups:
+            group.delete(delay=delay)
+        for conn in self.current_connections:
+            if isinstance(conn, ConnectionInstance) and conn.parent_identifier == 'ROOT':
+                conn.delete(delay=delay)
 
         msg_format.success_msg("Deleted connections.",
                                self.endpoint)
@@ -643,69 +698,46 @@ class NewConnections():
     def update(self,
                delay: float = 0):
         """
-        Updates the Guacamole connections
+        Updates the Guacamole connections and prunes stale items.
         """
         msg_format.general_msg("Updating connections...",
                                self.endpoint)
-        conns_by_ids = {}
-        conn_map = {'ROOT': 'ROOT'}
-        conn_ids = set()
-        # create a map of the current connections
-        for conn in self.current_connections:
-            conns_by_ids[conn.identifier] = conn
-            conn_map.setdefault(conn.name, conn.identifier)
-
-        for conn in self.connections:
-            # replace parent identifier with ID instead of name
-            if conn.parent_identifier and not conn.parent_identifier.isnumeric():
-                conn.parent_identifier = conn_map.get(conn.parent_identifier)
-            if not conn.identifier:
-                conn.identifier = conn_map.get(conn.name)
-
-            # update or create the connection
-            old_identifier = conn_map.get(conn.name)
-            if old_identifier:
-                conn_ids.add(conn.identifier)
-                old_conn = conns_by_ids.get(old_identifier)
-                if old_conn == conn:
-                    msg_format.general_msg(f"No changes needed for {type(conn).__name__} '{conn.name}'",
-                                           self.endpoint)
-                    continue
-                conn.update(delay=delay)
-            else:
-                conn.create(delay=delay)
-                conn_ids.add(conn.identifier)
-
-            conn_map[conn.name] = conn.identifier
-
-        for conn in self.current_connections:
-            if conn.identifier and conn.identifier not in conn_ids:
-                conn.delete(delay=delay)
-
+        self._sync_connections(prune_stale=True, delay=delay)
         msg_format.success_msg("Updated connections.",
                                self.endpoint)
 
     def _find_current_conns(self) -> dict:
         new_groups = self.conn_data.get('groups') or self.conn_data.get('stacks')
-        if not new_groups:
-            return
-
-        conn_groups = self.gconn.list_connection_groups()
-        for identifier, group in conn_groups.items():
-            if group['name'] in new_groups and group['parentIdentifier'] == 'ROOT':
-                parent_group = ConnectionGroup(self.gconn,
-                                               group['name'],
-                                               'ROOT',
-                                               group['type'],
-                                               group.get('attributes'),
-                                               identifier,
-                                               debug=self.debug)
-                current_conns = CurrentConnections(self.gconn,
+        if new_groups:
+            conn_groups = self.gconn.list_connection_groups()
+            for identifier, group in conn_groups.items():
+                if group['name'] in new_groups and group['parentIdentifier'] == 'ROOT':
+                    parent_group = ConnectionGroup(self.gconn,
+                                                   group['name'],
+                                                   'ROOT',
+                                                   group['type'],
+                                                   group.get('attributes'),
                                                    identifier,
-                                                   None,
-                                                   debug=self.debug).connections
-                self.current_connections.update(current_conns)
-                self.parent_groups.add(parent_group)
+                                                   debug=self.debug)
+                    current_conns = CurrentConnections(self.gconn,
+                                                       identifier,
+                                                       None,
+                                                       debug=self.debug).connections
+                    self.current_connections.update(current_conns)
+                    self.parent_groups.add(parent_group)
+
+        # Also inspect ROOT-level connections for templates targeting ROOT
+        root_templates = [
+            (tdata or {}).get('name', tname)
+            for tname, tdata in (self.conn_data.get('connectionTemplates') or {}).items()
+            if (tdata or {}).get('parent', 'ROOT') == 'ROOT' or not new_groups
+        ]
+        if root_templates:
+            root_conns = CurrentConnections(self.gconn,
+                                            'ROOT',
+                                            root_templates,
+                                            debug=self.debug).connections
+            self.current_connections.update(root_conns)
 
     def _create_connection_groups(self) -> None:
         if not self.conn_data.get('groups'):

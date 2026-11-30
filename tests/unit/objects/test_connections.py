@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 from guacamole import session
-from src.objects.connections import Connection, NewConnections, ConnectionInstance
+from src.objects.connections import Connection, NewConnections, ConnectionInstance, ConnectionGroup
 
 class TestConnection(unittest.TestCase):
 
@@ -196,6 +196,60 @@ class TestConnectionManagerIPs(unittest.TestCase):
         self.assertEqual(instances[0].parameters['hostname'], '10.99.0.10')
         self.assertEqual(instances[0].attributes['guacd-hostname'], '10.50.0.5')
         self.assertEqual(instances[0].attributes['guacd-port'], '4822')
+
+    def test_create_is_idempotent_when_connection_already_exists(self):
+        mock_gconn = Mock(session)
+        mock_gconn.list_connection_groups.return_value = {}
+        mock_gconn.detail_connection_group_connections.return_value = {
+            'identifier': 'ROOT',
+            'childConnections': [
+                {
+                    'identifier': '42',
+                    'name': 'static_box',
+                    'protocol': 'rdp',
+                    'parentIdentifier': 'ROOT',
+                    'attributes': {},
+                }
+            ],
+        }
+        mock_gconn.detail_connection.return_value = {'hostname': '192.168.50.10'}
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={
+                'connectionTemplates': {
+                    'static_box': {
+                        'name': 'static_box',
+                        'protocol': 'rdp',
+                        'parent': 'ROOT',
+                        'parameters': {'hostname': '192.168.50.10'},
+                    }
+                }
+            },
+            debug=False,
+        )
+        mgr.create(delay=0)
+        mock_gconn.manage_connection.assert_not_called()
+        self.assertEqual(mgr.connections[0].identifier, '42')
+
+    def test_update_deletes_children_before_parent_groups(self):
+        mock_gconn = Mock(session)
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={'connectionTemplates': {}},
+            debug=False,
+        )
+        stale_group = ConnectionGroup(mock_gconn, 'old_grp', 'ROOT', 'ORGANIZATIONAL', identifier='10')
+        stale_conn = ConnectionInstance(mock_gconn, 'ssh', 'old_box', '10', {'hostname': '10.0.0.1'}, identifier='20')
+        mgr.current_connections = {stale_group, stale_conn}
+
+        call_order = []
+        stale_conn.delete = lambda delay=0: call_order.append('conn')
+        stale_group.delete = lambda delay=0: call_order.append('group')
+
+        mgr.update(delay=0)
+        self.assertEqual(call_order, ['conn', 'group'])
 
 
 if __name__ == '__main__':
