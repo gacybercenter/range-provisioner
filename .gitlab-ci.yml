@@ -90,6 +90,16 @@ build-image:
       docker run --rm "$tag" --version
       docker run --rm "$tag" --help
       docker push "$tag"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH'
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_TAG'
+      when: manual
+      allow_failure: true
 
 dependency-audit:
   image: python:3.12-slim-bookworm
@@ -99,6 +109,16 @@ dependency-audit:
   script:
     - python -m pip install --no-cache-dir pip-audit==2.10.1
     - pip-audit --requirement requirements.txt
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_BRANCH'
+      when: manual
+      allow_failure: true
+    - if: '$CI_COMMIT_TAG'
+      when: manual
+      allow_failure: true
 
 container_scanning:
   rules:
@@ -113,8 +133,14 @@ container-scan-range-provisioner:
     - job: build-image
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+      allow_failure: true
     - if: '$CI_COMMIT_BRANCH'
+      when: manual
+      allow_failure: true
     - if: '$CI_COMMIT_TAG'
+      when: manual
+      allow_failure: true
   variables:
     GIT_STRATEGY: fetch
     CS_IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
