@@ -23,13 +23,15 @@ class HeatStack:
                  name: str,
                  template_file: str | None = None,
                  parameters: dict | None = None,
-                 debug: bool = False):
+                 debug: bool = False,
+                 environment_files: list[str] | None = None):
 
         self.conn = conn
         self.name = name
         self.template_file = template_file
         self.parameters = parameters
         self.debug = debug
+        self.environment_files = environment_files
         self.endpoint = 'Heat'
         self.stack = None
 
@@ -86,22 +88,24 @@ class HeatStack:
 
         msg_format.general_msg(f"Creating stack '{self.name}'...",
                                self.endpoint)
+        create_kwargs: dict = {
+            "name": self.name,
+            "template_file": self.template_file,
+            "wait": True,
+            "rollback": False,
+        }
+        if self.environment_files:
+            create_kwargs["environment_files"] = self.environment_files
+
         if self.parameters is None:
-            response = self.conn.create_stack(
-                name=self.name,
-                template_file=self.template_file,
-                wait=True,
-                rollback=False,
-            )
+            response = self.conn.create_stack(**create_kwargs)
         else:
             if 'name' in self.parameters.keys():
                 self.name = self.parameters['name']
+                create_kwargs["name"] = self.name
 
             response = self.conn.create_stack(
-                name=self.name,
-                template_file=self.template_file,
-                wait=True,
-                rollback=False,
+                **create_kwargs,
                 **self.parameters,
             )
         sleep(delay)
@@ -155,22 +159,24 @@ class HeatStack:
 
         msg_format.general_msg(f"Updating stack '{self.name}'...",
                                self.endpoint)
+        update_kwargs: dict = {
+            "name_or_id": self.name,
+            "template_file": self.template_file,
+            "wait": True,
+            "rollback": False,
+        }
+        if self.environment_files:
+            update_kwargs["environment_files"] = self.environment_files
+
         if self.parameters is None:
-            response = self.conn.update_stack(
-                name_or_id=self.name,
-                template_file=self.template_file,
-                wait=True,
-                rollback=False,
-            )
+            response = self.conn.update_stack(**update_kwargs)
         else:
             if 'name' in self.parameters.keys():
                 self.name = self.parameters['name']
+                update_kwargs["name_or_id"] = self.name
 
             response = self.conn.update_stack(
-                name_or_id=self.name,
-                template_file=self.template_file,
-                wait=True,
-                rollback=False,
+                **update_kwargs,
                 **self.parameters,
             )
         sleep(delay)

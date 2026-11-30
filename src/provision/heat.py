@@ -78,11 +78,37 @@ def provision(conn: object,
         msg_format.error_msg("Failed to load Heat orchestration template.", endpoint)
         return
 
+    template_dir = globals_dict.get('template_dir')
+    heat_file = heat_globals.get('heat_file')
+
+    env_file = heat_globals.get('env_file')
+    env_data = None
+    env_files_list = None
+    if not env_file:
+        default_env_path = os.path.join(template_dir, 'env.yaml') if template_dir else 'templates/env.yaml'
+        if os.path.exists(default_env_path):
+            env_file = default_env_path
+    if env_file:
+        resolved_env_path = (
+            os.path.join(template_dir, env_file)
+            if template_dir and not os.path.exists(env_file) and os.path.exists(os.path.join(template_dir, env_file))
+            else env_file
+        )
+        if os.path.exists(resolved_env_path):
+            env_data = load_template.load_yaml_file(
+                os.path.basename(resolved_env_path),
+                os.path.dirname(resolved_env_path) or '.',
+                debug,
+            )
+            if isinstance(env_data, dict) and env_data.get('resource_registry'):
+                env_files_list = [resolved_env_path]
+
     heat_params = heat_data.get('parameters', {})
     updated_heat_params = generate.update_heat_params(heat_globals,
                                                       heat_params,
                                                       endpoint,
-                                                      debug)
+                                                      debug,
+                                                      env_data=env_data)
 
     if not heat_globals.get('jinja'):
         msg_format.general_msg(f"The {endpoint} var 'jinja' is unset. Using default False...",
@@ -106,7 +132,8 @@ def provision(conn: object,
                                   stack_name,
                                   temp_heat_file,
                                   updated_heat_params,
-                                  debug)
+                                  debug,
+                                  environment_files=env_files_list)
                 if update:
                     stack.update(delay=pause)
                 elif create:
@@ -129,7 +156,8 @@ def provision(conn: object,
                               stack_name,
                               heat_file,
                               updated_heat_params,
-                              debug)
+                              debug,
+                              environment_files=env_files_list)
             if update:
                 stack.update(delay=pause)
             elif create:

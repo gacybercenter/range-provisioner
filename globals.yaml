@@ -20,6 +20,7 @@ heat:
   cloud: gcr # name of cloud to use
   amount: 2 # number of heat stacks to provision
   heat_file: templates/main.yaml # name of heat config file
+  env_file: templates/env.yaml # optional Heat environment file for OpenStack build variables
   stack_name: stack # name of the heat stack. Default is organization's name
   stack_delay: 30 # delay between each heat stack in seconds
   pause: 0.5 # pause between each heat action in seconds

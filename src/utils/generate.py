@@ -71,9 +71,11 @@ def set_provisioning_flags(global_create: bool | None,
 def update_heat_params(heat_globals: dict,
                        heat_params: dict,
                        endpoint: str = '',
-                       debug: bool = False) -> dict:
+                       debug: bool = False,
+                       env_data: dict | None = None) -> dict:
     """
-    Updates the heat parameters based on the heat globals.
+    Updates the heat parameters based on env.yaml and the heat globals.
+    Precedence: template defaults < env.yaml (parameter_defaults, parameters) < globals.yaml (heat.parameters).
     """
     
     msg_format.general_msg(f"Updating heat parameters with global values.",
@@ -83,8 +85,21 @@ def update_heat_params(heat_globals: dict,
         heat_params = {
             key: value['default']
             for key, value in heat_params.items()
-            if 'default' in value
+            if isinstance(value, dict) and 'default' in value
         }
+
+    if env_data and isinstance(env_data, dict):
+        for section in ('parameter_defaults', 'parameters'):
+            section_vals = env_data.get(section)
+            if isinstance(section_vals, dict):
+                for key, value in section_vals.items():
+                    if not heat_params or key in heat_params:
+                        heat_params[key] = value
+                        msg_format.info_msg(
+                            f"Loaded env parameter '{key}' with value '{value}'.",
+                            endpoint,
+                            debug
+                        )
 
     if 'parameters' in heat_globals and isinstance(heat_globals['parameters'], list):
         for parameter in heat_globals['parameters']:
