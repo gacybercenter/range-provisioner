@@ -173,10 +173,7 @@ def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, re
             sys.exit(_classify_error_exit_code(result.errors))
         return
 
-    if result.success:
-        if not quiet:
-            msg_format.success_msg(f"✓ Provisioning finished successfully in {result.duration_seconds}s!", "Provisioner")
-    else:
+    if not result.success:
         if not quiet:
             console.print(f"\n[bold red][FAILED] Provisioning failed after {result.duration_seconds}s:[/bold red]")
             for err in result.errors:

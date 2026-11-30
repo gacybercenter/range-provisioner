@@ -39,7 +39,7 @@ class TestCLI(unittest.TestCase):
         result = self.runner.invoke(cli, ["provision", "--dry-run", "--config", "globals.yaml"])
         self.assertEqual(result.exit_code, 0)
         self.assertIn("DRY-RUN SIMULATION", result.output)
-        self.assertIn("Provisioning finished successfully", result.output)
+        self.assertIn("Range provisioning completed successfully in", result.output)
 
     def test_cli_plan_json(self):
         result = self.runner.invoke(cli, ["plan", "--config", "globals.yaml", "--json"])

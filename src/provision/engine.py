@@ -493,14 +493,18 @@ class ProvisionEngine:
                 self._execute_step("Guacamole", guac.provision, oconn, gconn, globals_settings, guac_run_settings, self.debug, is_delete=is_delete)
 
             result.success = True
-            msg_format.success_msg("Range provisioning completed successfully.", endpoint)
+            result.duration_seconds = round(time.time() - start_time, 2)
+            msg_format.success_msg(
+                f"✓ Range provisioning completed successfully in {result.duration_seconds}s!",
+                endpoint,
+            )
 
         except Exception as exc:
             err_msg = f"{exc}\n{traceback.format_exc()}"
             msg_format.error_msg(err_msg, endpoint)
             result.errors.append(str(exc))
             result.success = False
+            result.duration_seconds = round(time.time() - start_time, 2)
 
-        result.duration_seconds = round(time.time() - start_time, 2)
         result.logs = [ev.to_dict() for ev in dispatcher.event_history[-100:]]
         return result
