@@ -417,7 +417,6 @@ heat:
   cloud: openstack
   heat_file: templates/main.yaml
   stack_name: {org}
-  stack_delay: 5
   pause: 0.1
   jinja: true
 

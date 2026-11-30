@@ -115,7 +115,6 @@ def provision(conn: object,
                                endpoint)
     jinja = heat_globals.get('jinja', False)
     pause = heat_globals.get('pause', 0.1)
-    stack_delay = heat_globals.get('stack_delay', 0.1)
     rollback = bool(heat_globals.get('rollback', False))
     is_rollback = heat_globals.get('action') == 'rollback'
     timeout = heat_globals.get('timeout')
@@ -146,18 +145,18 @@ def provision(conn: object,
             with ThreadPoolExecutor(max_workers=workers) as pool:
                 futures = []
                 for idx, s_name in enumerate(stack_names):
-                    if idx > 0 and stack_delay > 0:
-                        sleep(stack_delay)
+                    if idx > 0 and pause > 0:
+                        sleep(pause)
                     futures.append(pool.submit(_run_stack, s_name, tpl_path))
                 for fut in as_completed(futures):
                     fut.result()
         else:
             for s_name in stack_names:
                 _run_stack(s_name, tpl_path)
-                if stack_delay > 0 and s_name != stack_names[-1]:
-                    msg_format.general_msg(f"Pausing for {stack_delay} seconds...",
+                if pause > 0 and s_name != stack_names[-1]:
+                    msg_format.general_msg(f"Pausing for {pause} seconds...",
                                            endpoint)
-                    sleep(stack_delay)
+                    sleep(pause)
 
     if jinja:
         msg_format.general_msg(f"Using Jinja for {endpoint} template.",

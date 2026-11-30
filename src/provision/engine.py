@@ -346,12 +346,10 @@ class ProvisionEngine:
 
             if delay_override is not None:
                 heat_settings["pause"] = delay_override
-                heat_settings["stack_delay"] = delay_override
                 guac_settings["pause"] = delay_override
                 if swift_settings:
                     swift_settings["pause"] = delay_override
             elif self.dry_run:
-                heat_settings["stack_delay"] = 0
                 heat_settings["pause"] = 0
                 guac_settings["pause"] = 0
                 if swift_settings:

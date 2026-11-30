@@ -362,7 +362,6 @@ heat:
   heat_file: templates/main.yaml
   env_file: templates/env.yaml
   stack_name: cyberrange
-  stack_delay: 5
   pause: 0.1
   rollback: false
   jinja: true

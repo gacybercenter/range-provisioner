@@ -25,8 +25,7 @@ heat:
   heat_file: templates/main.yaml # name of heat config file
   env_file: templates/env.yaml # optional Heat environment file for OpenStack build variables
   stack_name: stack # name of the heat stack. Default is organization's name
-  stack_delay: 30 # delay between each heat stack in seconds
-  pause: 0.5 # pause between each heat action in seconds
+  pause: 0.5 # pause between each heat action/stack in seconds
   rollback: False # enable automatic Heat rollback on stack failure
   jinja: True # use jinja (True) or not (False)
   parameters: # optional Heat-specific overrides (takes precedence over globals.parameters and env.yaml)
