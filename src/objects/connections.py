@@ -614,8 +614,18 @@ class NewConnections():
                 for server in servers:
                     self._server_objects[server['name']] = server
                     addresses[server['name']] = _extract_server_ip(server)
+                msg_format.info_msg(
+                    f"Discovered {len(addresses)} active OpenStack servers: {addresses}",
+                    self.endpoint,
+                    self.debug,
+                )
             except Exception as e:
-                msg_format.info_msg(f"Could not query OpenStack server list: {e}", self.endpoint, self.debug)
+                msg_format.warning_msg(f"Could not query OpenStack server list: {e}", self.endpoint)
+        elif needs_openstack and not oconn:
+            msg_format.warning_msg(
+                "No OpenStack connection available; cannot resolve dynamic server IPs for Guacamole.",
+                self.endpoint,
+            )
         self._create_connections(addresses)
 
     def _sync_connections(self,

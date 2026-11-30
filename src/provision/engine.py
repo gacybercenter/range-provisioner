@@ -344,6 +344,9 @@ class ProvisionEngine:
             guac_settings = self.globals_dict.get("guacamole", {})
             swift_settings = self.globals_dict.get("swift", {})
 
+            if globals_settings.get("debug"):
+                self.debug = True
+
             if delay_override is not None:
                 heat_settings["pause"] = delay_override
                 guac_settings["pause"] = delay_override
