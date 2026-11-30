@@ -8,8 +8,7 @@ setup(
     packages=find_packages(),
     include_package_data=True,
     package_data={
-        "": ["*.yaml", "*.yml", "*.html", "*.sh"],
-        "src.web": ["templates/*.html"],
+        "": ["*.yaml", "*.yml", "*.sh"],
     },
     install_requires=[
         "openstacksdk>=4.0.0",
@@ -20,19 +19,12 @@ setup(
         "colorama>=0.4.6",
         "click>=8.0.0",
         "rich>=13.0.0",
-        "fastapi>=0.110.0",
-        "uvicorn[standard]>=0.28.0",
         "pydantic>=2.5.0",
-        "python-multipart>=0.0.9",
-        "aiofiles>=23.0.0",
-        "sqlalchemy>=2.0.0",
-        "pyjwt>=2.8.0",
     ],
     extras_require={
         "dev": [
             "pytest>=8.0.0",
             "pytest-cov>=4.0.0",
-            "httpx>=0.27.0",
         ]
     },
     entry_points={

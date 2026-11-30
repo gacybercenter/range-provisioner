@@ -199,14 +199,10 @@ class ProvisionEngine:
             except Exception as e:
                 msg_format.info_msg(f"Could not load clouds.yaml: {e}", "Engine", self.debug)
 
-        # Fall back or augment with datasources stored in SQLite database
+        # Fall back or augment with datasources stored in SQLite database (when range-provisioner-web is installed)
         try:
-            try:
-                from src.db.database import SessionLocal
-                from src.db.models import OpenStackDataSource, GuacamoleDataSource
-            except ImportError:
-                from db.database import SessionLocal
-                from db.models import OpenStackDataSource, GuacamoleDataSource
+            from range_web.db.database import SessionLocal
+            from range_web.db.models import OpenStackDataSource, GuacamoleDataSource
 
             with SessionLocal() as db:
                 ostack_sources = db.query(OpenStackDataSource).all()
@@ -335,6 +331,8 @@ class ProvisionEngine:
                     cloud_name = heat_settings.get("cloud", "openstack")
                     if cloud_name in self.clouds_dict:
                         oconn = connections.openstack_connection(cloud_name, self.clouds_dict[cloud_name], self.debug)
+                    elif os.environ.get("OS_TOKEN"):
+                        oconn = connections.openstack_connection(cloud_name, {}, self.debug)
                     else:
                         raise KeyError(f"OpenStack cloud '{cloud_name}' not found in clouds configuration")
 

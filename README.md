@@ -3,6 +3,7 @@
 **Range Provisioner** is an automated orchestration platform for provisioning, updating, inspecting, and managing **Cyber Range** environments. It integrates with **OpenStack** (Heat Orchestration & Swift Object Storage) and **Apache Guacamole** (Connection Groups, Connections, Sharing Profiles, and User Permissions).
 
 Range Provisioner can be run in two ways:
+
 1. **Interactive Web Dashboard & REST API** built with FastAPI
 2. **Subcommand CLI Tool** with colored terminal tables, inspection trees, and progress indicators
 
@@ -35,11 +36,13 @@ Range Provisioner can be run in two ways:
 ## Installation
 
 ### Prerequisites
+
 - Python 3.10+ (tested on Python 3.14)
 - OpenStack clouds configuration in `clouds.yaml` (optional for dry-runs)
 - Apache Guacamole database/API credentials (optional for dry-runs)
 
 ### Install Package
+
 ```bash
 # Clone the repository
 git clone https://gitlab.com/your-org/range-provisioner.git
@@ -64,6 +67,7 @@ range-provisioner serve --host 127.0.0.1 --port 8000
 ```
 
 Open your browser at **`http://127.0.0.1:8000`** to access:
+
 - **Dashboard**: High-level metrics, active configurations, and preset range templates.
 - **Config Studio**: Upload, edit, and validate `globals.yaml`, `templates/main.yaml`, and `templates/guac.yaml`.
 - **Visual Inspector**: Interactive trees showing connection groups, VM instances, connection templates, and user seats.
@@ -74,7 +78,7 @@ Open your browser at **`http://127.0.0.1:8000`** to access:
 ### API Endpoints
 
 | Method | Endpoint | Description |
-|---|---|---|
+| --- | --- | --- |
 | `GET` | `/api/health` | Healthcheck and service status |
 | `POST` | `/api/auth/login` | Authenticate user & obtain JWT token |
 | `GET` | `/api/auth/me` | Current authenticated user profile |
@@ -105,7 +109,6 @@ Open your browser at **`http://127.0.0.1:8000`** to access:
 | `GET` | `/api/live/openstack/stacks/{id}/resources` | Granular resource inspection (VMs, networks, subnets) |
 | `GET` | `/api/live/guacamole/monitoring` | Query active user sessions, session history, and connections |
 | `DELETE` | `/api/live/guacamole/active-connections/{id}` | Administratively terminate an active Guacamole user session |
-
 
 ---
 
@@ -141,25 +144,33 @@ Range Provisioner replaces static `clouds.yaml` files and raw YAML management wi
 Range Provisioner provides both `range-provisioner` and `provisioner` aliases.
 
 ### 1. Validate Configurations
+
 Validate syntax, Jinja expressions, and schema consistency:
+
 ```bash
 range-provisioner validate --config globals.yaml
 ```
 
 ### 2. Inspect Range Hierarchy
+
 Visually inspect declared Heat stacks, VMs, Guacamole connection groups, and users:
+
 ```bash
 range-provisioner inspect --config globals.yaml
 ```
 
 ### 3. Dry-Run Simulation
+
 Simulate a deployment without modifying any cloud infrastructure:
+
 ```bash
 range-provisioner provision --dry-run
 ```
 
 ### 4. Live Provisioning
+
 Deploy resources to OpenStack and Guacamole:
+
 ```bash
 # Full deployment
 range-provisioner provision --target full --action create
@@ -175,27 +186,35 @@ range-provisioner provision --target full --action delete
 ```
 
 ### 5. Export User Credentials
+
 Generate and export student passwords and connection maps to CSV or JSON:
+
 ```bash
 range-provisioner export-users -o students.csv
 range-provisioner export-users -o students.json
 ```
 
 ### 6. Scaffold a New Project
+
 Initialize starter templates in a new directory:
+
 ```bash
 range-provisioner init --directory ./my-range --org blue-team
 ```
 
 ### 7. Test Cloud Connection
+
 Verify OpenStack or Guacamole connectivity:
+
 ```bash
 range-provisioner test-connection --cloud openstack --type openstack
 range-provisioner test-connection --cloud guacamole --type guacamole
 ```
 
 ### 8. Scheduled Range Provisioning & Deprovisioning
+
 Automate range deployment and teardown on designated schedules:
+
 ```bash
 # List all scheduled exercise jobs
 range-provisioner schedule list
@@ -221,7 +240,9 @@ range-provisioner schedule cancel 1 --action delete
 ```
 
 ### 9. Legacy Script Invocation
+
 For existing CI/CD pipelines, backward compatibility is fully preserved:
+
 ```bash
 python src/provisioner.py --action full --debug
 python src/provisioner.py --action heat
@@ -233,6 +254,7 @@ python src/provisioner.py --action guacamole
 ## Configuration Reference
 
 ### `globals.yaml`
+
 ```yaml
 globals:
   debug: false
@@ -269,6 +291,7 @@ swift:
 ```
 
 ### `templates/guac.yaml`
+
 ```yaml
 {% set systems = 2 %}
 {% set organization = "cyberrange" %}
@@ -310,7 +333,9 @@ users:
 ## Security, Authentication & Admin Settings
 
 ### Authentication Gate & Role-Based Access Control (RBAC)
+
 Range Provisioner features a centralized authentication gate requiring users to log in before viewing or configuring any cyber ranges.
+
 - **Roles**:
   - `admin`: Full administrative control over users, datasources, API keys, global system settings, and database maintenance.
   - `operator`: Can build, simulate, inspect, and provision cyber ranges.
@@ -318,20 +343,27 @@ Range Provisioner features a centralized authentication gate requiring users to 
 - **Default Administrator**: `admin` / `admin` (change immediately in production).
 
 ### REST API Keys & Automation Tokens
+
 Generate programmatic, headless access tokens in **Admin Settings > API Keys**:
+
 - Raw secret keys start with `rp_live_` and are displayed only once upon generation.
 - Tokens are hashed with **SHA-256** prior to SQLite storage.
 - Authenticate requests by passing either:
+
   ```bash
   curl -H "X-API-Key: rp_live_xxxxxxxx..." http://localhost:8000/api/ranges
   ```
+
   or standard Bearer authorization:
+
   ```bash
   curl -H "Authorization: Bearer rp_live_xxxxxxxx..." http://localhost:8000/api/ranges
   ```
 
 ### Global System Settings & Maintenance
+
 Configure platform-wide defaults and operations directly from the browser:
+
 - **Provisioning Defaults**: Default remote protocol (`rdp`, `ssh`, `vnc`), default port, student credentials, stack stagger delays, and auto-Swift options.
 - **Security Policies**: JWT token lifetime (hours), login requirement toggles, and rate limiting.
 - **Webhook Alerts**: Dispatches test alerts and execution status events to Slack, Discord, Microsoft Teams, or custom HTTP endpoints.
@@ -342,7 +374,7 @@ Configure platform-wide defaults and operations directly from the browser:
 ## Running Tests
 
 Run the full automated test suite with coverage:
+
 ```bash
 pytest --cov=src tests/
 ```
-

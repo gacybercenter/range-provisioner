@@ -386,18 +386,21 @@ outputs:
 
 @cli.command("test-connection")
 @click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml.")
-@click.option("--cloud", "-c", required=True, help="Cloud name to test.")
+@click.option("--cloud", "-c", default="openstack", help="Cloud name to test.")
 @click.option("--type", "-t", "conn_type", type=click.Choice(["openstack", "guacamole"]), default="openstack", help="Connection type.")
 def test_connection_cmd(clouds, cloud, conn_type):
     """Test connection credentials to OpenStack or Guacamole."""
-    if not os.path.exists(clouds):
-        console.print(f"[red]Error: Clouds file '{clouds}' not found![/red]")
-        sys.exit(1)
+    use_os_token = conn_type == "openstack" and bool(os.environ.get("OS_TOKEN"))
+    cloud_config = {}
 
-    clouds_dict = load_template.load_template(clouds) or {}
-    cloud_config = clouds_dict.get("clouds", {}).get(cloud)
-    if not cloud_config:
-        console.print(f"[red]Error: Cloud '{cloud}' not found in '{clouds}'![/red]")
+    if os.path.exists(clouds):
+        clouds_dict = load_template.load_template(clouds) or {}
+        cloud_config = clouds_dict.get("clouds", {}).get(cloud, {})
+        if not cloud_config and not use_os_token:
+            console.print(f"[red]Error: Cloud '{cloud}' not found in '{clouds}'![/red]")
+            sys.exit(1)
+    elif not use_os_token:
+        console.print(f"[red]Error: Clouds file '{clouds}' not found![/red]")
         sys.exit(1)
 
     console.print(f"[bold cyan]Connecting to {conn_type} cloud '{cloud}'...[/bold cyan]")
@@ -427,29 +430,39 @@ def test_connection_cmd(clouds, cloud, conn_type):
 @click.option("--port", default=8000, help="Port to listen on.")
 @click.option("--reload", is_flag=True, default=False, help="Enable auto-reload on code change.")
 def serve_cmd(host, port, reload):
-    """Start the Range Provisioner FastAPI website and REST API."""
-    import uvicorn
+    """Start the Range Provisioner FastAPI website and REST API (requires range-provisioner-web)."""
+    try:
+        import uvicorn
+        import range_web.web.app  # noqa: F401
+    except ImportError:
+        console.print("[red]Error: The Web UI is now a separate package ('range-provisioner-web').[/red]")
+        console.print("Install it from ../range-provisioner-web and run [bold cyan]range-provisioner-web[/bold cyan].")
+        sys.exit(1)
     console.print(Panel(f"Starting Web Dashboard & API at [bold cyan]http://{host}:{port}[/bold cyan]", title="Range Provisioner Studio", border_style="green"))
-    uvicorn.run("src.web.app:app", host=host, port=port, reload=reload)
+    uvicorn.run("range_web.web.app:app", host=host, port=port, reload=reload)
 
 
 @cli.group("schedule")
 def schedule_group():
-    """Manage automated build and teardown schedules for cyber ranges."""
+    """Manage automated build and teardown schedules for cyber ranges (requires range-provisioner-web)."""
     pass
+
+
+def _import_web_db():
+    try:
+        from range_web.db.database import SessionLocal
+        from range_web.db.models import ScheduledJob
+        from range_web.db import init_db
+        return SessionLocal, ScheduledJob, init_db
+    except ImportError:
+        console.print("[red]Error: Scheduling requires the 'range-provisioner-web' package.[/red]")
+        sys.exit(1)
 
 
 @schedule_group.command("list")
 def schedule_list_cmd():
     """List all scheduled range builds and teardowns."""
-    try:
-        from src.db.database import SessionLocal
-        from src.db.models import ScheduledJob
-        from src.db import init_db
-    except ImportError:
-        from db.database import SessionLocal
-        from db.models import ScheduledJob
-        from db import init_db
+    SessionLocal, ScheduledJob, init_db = _import_web_db()
 
     init_db()
     with SessionLocal() as db:
@@ -527,14 +540,7 @@ def schedule_create_cmd(name, range_id, target, build_time, delete_time, dry_run
         console.print("[red]Error: Delete time must be later than build time.[/red]")
         sys.exit(1)
 
-    try:
-        from src.db.database import SessionLocal
-        from src.db.models import ScheduledJob
-        from src.db import init_db
-    except ImportError:
-        from db.database import SessionLocal
-        from db.models import ScheduledJob
-        from db import init_db
+    SessionLocal, ScheduledJob, init_db = _import_web_db()
 
     init_db()
     with SessionLocal() as db:
@@ -563,12 +569,7 @@ def schedule_create_cmd(name, range_id, target, build_time, delete_time, dry_run
 @click.option("--action", "-a", type=click.Choice(["build", "delete", "all", "both"]), default="all", help="Action to cancel.")
 def schedule_cancel_cmd(job_id, action):
     """Cancel a pending schedule action."""
-    try:
-        from src.db.database import SessionLocal
-        from src.db.models import ScheduledJob
-    except ImportError:
-        from db.database import SessionLocal
-        from db.models import ScheduledJob
+    SessionLocal, ScheduledJob, _ = _import_web_db()
 
     with SessionLocal() as db:
         job = db.query(ScheduledJob).filter(ScheduledJob.id == job_id).first()

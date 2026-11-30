@@ -3,13 +3,67 @@ OpenStack and Guacamole connections
 """
 
 import logging
+import os
 from guacamole import session
 from openstack import connect, enable_logging
 from utils.msg_format import error_msg, info_msg, success_msg, general_msg
 
 
+_OS_AUTH_ENV_MAP = {
+    "OS_AUTH_URL": "auth_url",
+    "OS_PROJECT_ID": "project_id",
+    "OS_PROJECT_NAME": "project_name",
+    "OS_USER_DOMAIN_NAME": "user_domain_name",
+    "OS_PROJECT_DOMAIN_NAME": "project_domain_name",
+    "OS_DOMAIN_ID": "domain_id",
+    "OS_DOMAIN_NAME": "domain_name",
+}
+
+_OS_CLOUD_ENV_MAP = {
+    "OS_REGION_NAME": "region_name",
+    "OS_IDENTITY_API_VERSION": "identity_api_version",
+    "OS_INTERFACE": "interface",
+    "OS_CACERT": "cacert",
+}
+
+
+def build_openstack_token_kwargs(openstack_clouds: dict | None = None) -> dict:
+    """
+    Build keyword arguments for ``openstack.connect`` using ``OS_TOKEN``.
+
+    Preserves non-credential settings (such as ``auth_url``, ``project_name``,
+    and ``region_name``) from ``openstack_clouds`` while stripping ``username``
+    and ``password`` so they do not conflict with token authentication.
+    Environment variables (``OS_*``) take precedence when set.
+    """
+    clouds_cfg = openstack_clouds or {}
+    auth_cfg = {
+        k: v for k, v in clouds_cfg.get("auth", {}).items()
+        if k not in ("username", "password")
+    }
+    auth_cfg["token"] = os.environ["OS_TOKEN"]
+
+    for env_var, key in _OS_AUTH_ENV_MAP.items():
+        val = os.environ.get(env_var)
+        if val:
+            auth_cfg[key] = val
+
+    connect_kwargs = {
+        k: v for k, v in clouds_cfg.items()
+        if k not in ("auth", "auth_type")
+    }
+    for env_var, key in _OS_CLOUD_ENV_MAP.items():
+        val = os.environ.get(env_var)
+        if val:
+            connect_kwargs[key] = val
+
+    connect_kwargs["auth_type"] = os.environ.get("OS_AUTH_TYPE", "token")
+    connect_kwargs["auth"] = auth_cfg
+    return connect_kwargs
+
+
 def openstack_connection(cloud: str,
-                         openstack_clouds: dict,
+                         openstack_clouds: dict | None = None,
                          debug: bool = False):
     """
     A function to establish a connection to OpenStack.
@@ -38,10 +92,17 @@ def openstack_connection(cloud: str,
     general_msg(f"Connecting to OpenStack cloud '{cloud}'...",
                 endpoint)
 
-    openstack_connect = connect(cloud=cloud)
+    if os.environ.get("OS_TOKEN"):
+        openstack_connect = connect(**build_openstack_token_kwargs(openstack_clouds))
+    else:
+        openstack_connect = connect(cloud=cloud)
 
     if openstack_connect:
-        info_msg(f"Endpoint: {openstack_clouds['auth']['auth_url']}",
+        auth_url = (
+            (openstack_clouds or {}).get("auth", {}).get("auth_url")
+            or os.environ.get("OS_AUTH_URL", "unknown")
+        )
+        info_msg(f"Endpoint: {auth_url}",
                  endpoint,
                  debug)
         success_msg("Connected to OpenStack",

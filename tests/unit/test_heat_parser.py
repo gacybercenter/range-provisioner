@@ -3,18 +3,11 @@ Unit tests for Heat HOT Template Parser, Dependency Loop Detection,
 and D3 Cyber Range Topology Generator.
 """
 import pytest
-from fastapi.testclient import TestClient
-from src.web.app import app
 from src.config.heat_parser import (
     HeatTemplateParser,
     build_range_topology,
     HeatValidationResult,
 )
-
-
-@pytest.fixture
-def client():
-    return TestClient(app)
 
 
 SAMPLE_VALID_HOT = """
@@ -218,38 +211,3 @@ class TestTopologyBuilder:
         for link in links:
             assert link["source"] in node_ids
             assert link["target"] in node_ids
-
-
-class TestTopologyEndpoints:
-    def test_heat_validate_api(self, client):
-        res = client.post("/api/heat/validate", json={"heat_yaml": SAMPLE_VALID_HOT})
-        assert res.status_code == 200
-        data = res.json()
-        assert data["is_valid"] is True
-        assert data["resource_count"] == 4
-        assert len(data["execution_order"]) == 4
-
-    def test_heat_validate_api_with_loop(self, client):
-        res = client.post("/api/heat/validate", json={"heat_yaml": SAMPLE_CYCLE_HOT})
-        assert res.status_code == 200
-        data = res.json()
-        assert data["is_valid"] is False
-        assert any("dependency loop detected" in e.lower() for e in data["errors"])
-
-    def test_topology_api(self, client):
-        res = client.post("/api/topology", json={
-            "heat_yaml": SAMPLE_VALID_HOT,
-            "stack_count": 1,
-            "organization": "web-range",
-            "protocol": "ssh",
-            "port": 22,
-            "student_user": "operator",
-            "users_per_system": 1,
-            "enable_swift": False,
-        })
-        assert res.status_code == 200
-        data = res.json()
-        assert "nodes" in data
-        assert "links" in data
-        assert data["summary"]["organization"] == "web-range"
-        assert data["summary"]["stack_count"] == 1
