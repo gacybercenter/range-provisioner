@@ -11,14 +11,15 @@ except ImportError:
 
 
 def load_template(template_name: str,
-                  template_dir: str = '.') -> dict | None:
+                  template_dir: str = '.',
+                  context: dict | None = None) -> dict | None:
     """
     Load a template file and return a dictionary
 
     Args:
-        template (str): The path to the template file.
+        template_name (str): The path to the template file.
         template_dir (str, optional): The directory containing the template files. Defaults to '.'.
-        debug (bool, optional): Whether to enable debug mode. Defaults to False.
+        context (dict, optional): Optional Jinja2 template context variables.
 
     Returns:
         dict: A dictionary containing the template parameters.
@@ -27,7 +28,7 @@ def load_template(template_name: str,
     try:
         env = Environment(loader=FileSystemLoader(template_dir))
         template = env.get_template(template_name)
-        parameters = safe_load(template.render())
+        parameters = safe_load(template.render(**(context or {})))
 
     except TemplateSyntaxError as error:
         error_message = error.message
@@ -42,7 +43,8 @@ def load_template(template_name: str,
 
 def load_yaml_file(file_name: str,
                    template_dir: str | None = None,
-                   debug: bool = False) -> dict | None:
+                   debug: bool = False,
+                   context: dict | None = None) -> dict | None:
     """
     Load a YAML file from the specified directory.
 
@@ -80,7 +82,8 @@ def load_yaml_file(file_name: str,
     msg_format.general_msg(f"Loading file '{yaml_file_path}'...",
                            endpoint)
     yaml_dict = load_template(file_name,
-                              template_dir)
+                              template_dir,
+                              context=context)
 
     if yaml_dict:
         msg_format.success_msg(f"'{yaml_file_path}' loaded.",

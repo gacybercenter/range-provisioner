@@ -3,10 +3,45 @@ Connection Classes
 """
 from time import sleep
 from typing import Dict, Any, List
+import ipaddress
+import os
 import re
 import openstack.connection
 import guacamole
 from utils import msg_format, parse
+
+
+def _is_ip_address(value: Any) -> bool:
+    """Return True if value is a valid IPv4 or IPv6 address."""
+    if not value:
+        return False
+    try:
+        ipaddress.ip_address(str(value).strip())
+        return True
+    except ValueError:
+        return False
+
+
+def _extract_server_ip(server: dict, network: str | None = None, ip_type: str | None = None) -> str:
+    """Select an IP address from a Nova server dict, optionally filtered by network and IP type."""
+    addrs_map = server.get('addresses') or {}
+    if network and network in addrs_map:
+        candidates = addrs_map[network] or []
+        if ip_type:
+            for entry in candidates:
+                if entry.get('OS-EXT-IPS:type') == ip_type and entry.get('addr'):
+                    return entry['addr']
+        for entry in candidates:
+            if entry.get('addr'):
+                return entry['addr']
+
+    if ip_type:
+        for entries in addrs_map.values():
+            for entry in entries or []:
+                if entry.get('OS-EXT-IPS:type') == ip_type and entry.get('addr'):
+                    return entry['addr']
+
+    return server.get('public_v4') or server.get('private_v4') or ''
 
 
 class Connection:
@@ -557,12 +592,19 @@ class NewConnections():
         self._create_connection_groups()
 
         addresses = {}
-        if oconn:
+        self._server_objects: Dict[str, dict] = {}
+        templates = conn_data.get('connectionTemplates') or {}
+        needs_openstack = any(
+            not _is_ip_address((t or {}).get('parameters', {}).get('hostname'))
+            for t in templates.values()
+            if isinstance(t, dict)
+        )
+        if oconn and needs_openstack:
             try:
                 servers = oconn.list_servers(filters={"status": "ACTIVE"})
                 for server in servers:
-                    ip_addr = server.get('public_v4') or server.get('private_v4') or ''
-                    addresses[server['name']] = ip_addr
+                    self._server_objects[server['name']] = server
+                    addresses[server['name']] = _extract_server_ip(server)
             except Exception as e:
                 msg_format.info_msg(f"Could not query OpenStack server list: {e}", self.endpoint, self.debug)
         self._create_connections(addresses)
@@ -644,7 +686,7 @@ class NewConnections():
                                self.endpoint)
 
     def _find_current_conns(self) -> dict:
-        new_groups = self.conn_data.get('groups', self.conn_data['stacks'])
+        new_groups = self.conn_data.get('groups') or self.conn_data.get('stacks')
         if not new_groups:
             return
 
@@ -689,22 +731,56 @@ class NewConnections():
         msg_format.general_msg("Generating new connections...",
                                self.endpoint)
         defaults = self.defaults.get('connectionTemplates') or {}
+        global_guacd = self.conn_data.get('guacd') or {}
         for template, data in self.conn_data['connectionTemplates'].items():
             new_data = parse.recursive_update(defaults, data)
+            attributes = new_data.get('attributes') or {}
+            parameters = new_data.get('parameters') or {}
+            hardset_hostname = parameters.get('hostname')
+            has_hardset_ip = _is_ip_address(hardset_hostname)
+            guacd_name = (
+                attributes.get('guacd-hostname')
+                or global_guacd.get('hostname')
+                or os.environ.get('GUACD_HOST')
+            )
+            guacd_port = (
+                attributes.get('guacd-port')
+                or global_guacd.get('port')
+                or os.environ.get('GUACD_PORT')
+            )
+            if guacd_port and 'guacd-port' not in attributes:
+                attributes = {**attributes, 'guacd-port': str(guacd_port)}
+                new_data = {**new_data, 'attributes': attributes}
+
+            guacd_ip = self._get_guacd_ip(guacd_name,
+                                          addresses) if guacd_name else ""
+            net_name = new_data.get('network')
+            ip_type = new_data.get('ip_type')
+
             found = False
             pattern = re.compile(new_data.get("pattern", template))
             for name, address in addresses.items():
                 if pattern.search(name):
-                    attibutes = new_data.get('attributes') or {}
-                    guacd_name = attibutes.get('guacd-hostname')
-                    guacd_ip = self._get_guacd_ip(guacd_name,
-                                                  addresses) if guacd_name else ""
+                    if has_hardset_ip:
+                        target_addr = str(hardset_hostname).strip()
+                    elif (net_name or ip_type) and hasattr(self, '_server_objects') and name in self._server_objects:
+                        target_addr = _extract_server_ip(self._server_objects[name], net_name, ip_type) or address
+                    else:
+                        target_addr = address
                     conn_instances = self._create_connection_instances(new_data,
                                                                        name,
-                                                                       address,
+                                                                       target_addr,
                                                                        guacd_ip)
                     self.connections.extend(conn_instances)
                     found = True
+            if not found and has_hardset_ip:
+                conn_name = new_data.get('name', template)
+                conn_instances = self._create_connection_instances(new_data,
+                                                                   conn_name,
+                                                                   str(hardset_hostname).strip(),
+                                                                   guacd_ip)
+                self.connections.extend(conn_instances)
+                found = True
             if not found:
                 msg_format.info_msg(f"No device with pattern '{pattern}' was found.",
                                     self.endpoint,
@@ -733,9 +809,11 @@ class NewConnections():
         attributes = data.get('attributes') or {}
         parameters = data.get('parameters') or {}
         sharings = data.get('sharingProfiles') or {}
+        hardset_hostname = parameters.get('hostname')
+        resolved_hostname = str(hardset_hostname).strip() if _is_ip_address(hardset_hostname) else address
         param_copy = {
             **parameters,
-            'hostname': address
+            'hostname': resolved_hostname
         }
         attr_copy = {
             **attributes,
@@ -765,6 +843,8 @@ class NewConnections():
                       addresses: dict) -> str:
 
         if guacd_host:
+            if _is_ip_address(guacd_host):
+                return str(guacd_host).strip()
             return next(
                 (
                     addr

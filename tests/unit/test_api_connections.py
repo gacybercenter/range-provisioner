@@ -253,6 +253,38 @@ class TestConnections(unittest.TestCase):
         mock_success_msg.assert_called_once()
         mock_error_msg.assert_not_called()
 
+    @patch.dict(os.environ, {
+        "GUAC_HOST": "https://guac.env.local",
+        "GUAC_DATA_SOURCE": "postgresql",
+        "GUAC_USERNAME": "guacadmin",
+        "GUAC_PASSWORD": "secret",
+    }, clear=False)
+    @patch('src.utils.connections.session')
+    @patch('src.utils.connections.general_msg')
+    @patch('src.utils.connections.info_msg')
+    @patch('src.utils.connections.success_msg')
+    @patch('src.utils.connections.error_msg')
+    def test_guacamole_connection_env_vars(self,
+                                           mock_error_msg,
+                                           mock_success_msg,
+                                           mock_info_msg,
+                                           mock_general_msg,
+                                           mock_session):
+        """Test that GUAC_* env vars allow connecting without clouds.yaml."""
+        mock_session.return_value = MagicMock()
+
+        result = guacamole_connection('guacamole', {}, debug=True)
+
+        self.assertEqual(result, mock_session.return_value)
+        mock_session.assert_called_once_with(
+            'https://guac.env.local',
+            'postgresql',
+            'guacadmin',
+            'secret',
+        )
+        mock_success_msg.assert_called_once()
+        mock_error_msg.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

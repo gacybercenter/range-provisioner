@@ -114,8 +114,33 @@ def openstack_connection(cloud: str,
     return openstack_connect
 
 
+def has_guacamole_env_config() -> bool:
+    """Return True when required Guacamole connection env vars are set."""
+    return bool(
+        os.environ.get("GUAC_HOST")
+        and os.environ.get("GUAC_USERNAME")
+        and os.environ.get("GUAC_PASSWORD")
+    )
+
+
+def build_guacamole_config(guacamole_clouds: dict | None = None) -> dict:
+    """Merge ``guacamole_clouds`` dict with ``GUAC_*`` environment overrides."""
+    cfg = dict(guacamole_clouds or {})
+    if os.environ.get("GUAC_HOST"):
+        cfg["host"] = os.environ["GUAC_HOST"]
+    if os.environ.get("GUAC_DATA_SOURCE"):
+        cfg["data_source"] = os.environ["GUAC_DATA_SOURCE"]
+    elif "data_source" not in cfg:
+        cfg["data_source"] = "mysql"
+    if os.environ.get("GUAC_USERNAME"):
+        cfg["username"] = os.environ["GUAC_USERNAME"]
+    if os.environ.get("GUAC_PASSWORD"):
+        cfg["password"] = os.environ["GUAC_PASSWORD"]
+    return cfg
+
+
 def guacamole_connection(cloud: str,
-                         guacamole_clouds: dict,
+                         guacamole_clouds: dict | None = None,
                          debug: bool = False):
     """
     A function to establish a connection with the Guacamole service.
@@ -132,16 +157,17 @@ def guacamole_connection(cloud: str,
     # Enable debug logging if specified within the globals file
 
     endpoint = 'Connections'
+    cfg = build_guacamole_config(guacamole_clouds)
 
     # Connect to Guacamole
     general_msg(f"Connecting to Guacamole cloud '{cloud}'...",
                 endpoint)
-    guacamole_connect = session(guacamole_clouds['host'],
-                                guacamole_clouds['data_source'],
-                                guacamole_clouds['username'],
-                                guacamole_clouds['password'])
+    guacamole_connect = session(cfg['host'],
+                                cfg['data_source'],
+                                cfg['username'],
+                                cfg['password'])
     if guacamole_connect:
-        info_msg(f"Endpoint: {guacamole_clouds['host']}",
+        info_msg(f"Endpoint: {cfg['host']}",
                  endpoint,
                  debug)
         success_msg("Connected to Guacamole",

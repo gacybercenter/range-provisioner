@@ -463,7 +463,16 @@ class NewUsers():
             attributes['guac-organization'] = self.organization
 
             conn_perms = permissions.get('connectionPermissions') or []
+            explicit_group_perms = permissions.get('connectionGroupPermissions') or []
             groups, conns, sharings = self._resolve_connections(conn_perms)
+            if explicit_group_perms:
+                group_set = set(groups)
+                for g_pat in explicit_group_perms:
+                    pat = re.compile(g_pat)
+                    for cg in self.connection_groups:
+                        if pat.search(cg.name):
+                            group_set.add(cg)
+                groups = list(group_set)
             permissions['connectionGroupPermissions'] = groups
             permissions['connectionPermissions'] = conns
             permissions['sharingProfilePermissions'] = sharings

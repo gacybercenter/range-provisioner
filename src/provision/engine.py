@@ -176,11 +176,17 @@ class ProvisionEngine:
                  globals_path: str = "globals.yaml",
                  clouds_path: str = "clouds.yaml",
                  debug: bool = False,
-                 dry_run: bool = False):
+                 dry_run: bool = False,
+                 retries: int = 0,
+                 timeout: Optional[float] = None,
+                 ignore_missing: bool = False):
         self.globals_path = globals_path
         self.clouds_path = clouds_path
         self.debug = debug
         self.dry_run = dry_run
+        self.retries = max(0, retries)
+        self.timeout = timeout
+        self.ignore_missing = ignore_missing
 
         self.globals_dict: Dict[str, Any] = globals_config or {}
         self.clouds_dict: Dict[str, Any] = clouds_config or {}
@@ -188,6 +194,16 @@ class ProvisionEngine:
     def load_configurations(self) -> None:
         if not self.globals_dict and os.path.exists(self.globals_path):
             self.globals_dict = load_template.load_template(self.globals_path) or {}
+
+        # Resolve relative template_dir against globals_path's directory when mounted elsewhere
+        if self.globals_dict and self.globals_path:
+            globals_dir = os.path.dirname(os.path.abspath(self.globals_path))
+            globals_section = self.globals_dict.setdefault("globals", {})
+            t_dir = globals_section.get("template_dir", "templates")
+            if t_dir and not os.path.isabs(t_dir):
+                candidate = os.path.join(globals_dir, t_dir)
+                if os.path.isdir(candidate):
+                    globals_section["template_dir"] = candidate
 
         if not self.clouds_dict and os.path.exists(self.clouds_path):
             try:
@@ -267,6 +283,36 @@ class ProvisionEngine:
 
         return plan
 
+    def _execute_step(self, label: str, fn, *args, is_delete: bool = False) -> None:
+        """Run a provisioning step with optional retries and ignore-missing delete handling."""
+        attempts = 1 + (0 if self.dry_run else self.retries)
+        last_exc = None
+        for attempt in range(1, attempts + 1):
+            try:
+                fn(*args)
+                return
+            except Exception as exc:
+                last_exc = exc
+                err_lower = str(exc).lower()
+                if is_delete and self.ignore_missing and any(
+                    tok in err_lower for tok in ("not found", "404", "does not exist", "no such")
+                ):
+                    msg_format.info_msg(
+                        f"[{label}] Resource already absent during delete (--ignore-missing): {exc}",
+                        label,
+                        self.debug,
+                    )
+                    return
+                if attempt < attempts:
+                    wait_s = min(2 ** (attempt - 1), 10)
+                    msg_format.info_msg(
+                        f"[{label}] Attempt {attempt}/{attempts} failed ({exc}); retrying in {wait_s}s...",
+                        label,
+                        self.debug,
+                    )
+                    time.sleep(wait_s)
+        raise last_exc
+
     def run(self,
             target: str = "full",
             action: Optional[str] = None,
@@ -340,20 +386,24 @@ class ProvisionEngine:
                     g_cloud_name = guac_settings.get("cloud", "guacamole")
                     if g_cloud_name in self.clouds_dict:
                         gconn = connections.guacamole_connection(g_cloud_name, self.clouds_dict[g_cloud_name], self.debug)
+                    elif connections.has_guacamole_env_config():
+                        gconn = connections.guacamole_connection(g_cloud_name, {}, self.debug)
                     else:
                         raise KeyError(f"Guacamole cloud '{g_cloud_name}' not found in clouds configuration")
 
+            is_delete = (action == "delete") or (not globals_settings.get("provision", True))
+
             if target in ["full", "swift"] and swift_settings:
                 msg_format.general_msg("Provisioning Swift Object Storage...", "Swift")
-                swift.provision(oconn, globals_settings, swift_settings, self.debug)
+                self._execute_step("Swift", swift.provision, oconn, globals_settings, swift_settings, self.debug, is_delete=is_delete)
 
             if target in ["full", "heat"]:
                 msg_format.general_msg("Provisioning Heat Orchestration Stacks...", "Heat")
-                heat.provision(oconn, globals_settings, heat_settings, self.debug)
+                self._execute_step("Heat", heat.provision, oconn, globals_settings, heat_settings, self.debug, is_delete=is_delete)
 
             if target in ["full", "guacamole"]:
                 msg_format.general_msg("Provisioning Guacamole...", "Guacamole")
-                guac.provision(oconn, gconn, globals_settings, guac_settings, self.debug)
+                self._execute_step("Guacamole", guac.provision, oconn, gconn, globals_settings, guac_settings, self.debug, is_delete=is_delete)
 
             result.success = True
             msg_format.success_msg("Range provisioning completed successfully.", endpoint)

@@ -6,6 +6,7 @@ import os
 import sys
 import json
 import csv
+import signal
 from typing import Optional
 
 _src_dir = os.path.dirname(os.path.abspath(__file__))
@@ -48,11 +49,64 @@ except ImportError:
 console = Console(safe_box=True)
 
 
+def _classify_error_exit_code(errors: list[str]) -> int:
+    """Return granular exit code: 2=config/validation, 3=auth/credentials, 1=cloud/other."""
+    joined = " ".join(errors).lower()
+    if any(tok in joined for tok in ("not found in clouds", "auth", "unauthorized", "401", "token", "credential", "password")):
+        return 3
+    if any(tok in joined for tok in ("globals configuration", "yaml", "validation", "schema", "no such file")):
+        return 2
+    return 1
+
+
 @click.group()
+@click.option("--workdir", "-w", envvar="RANGE_WORKDIR", default=None, help="Working directory for relative config/template paths.")
 @click.version_option(version="2.0.0", prog_name="range-provisioner")
-def cli():
+def cli(workdir):
     """Range Provisioner: Orchestrate OpenStack Heat, Swift, and Apache Guacamole for Cyber Ranges."""
-    pass
+    if workdir:
+        os.chdir(workdir)
+
+
+@cli.command("plan")
+@click.option("--target", "-t", type=click.Choice(["full", "heat", "guacamole", "swift"]), default="full", help="Provisioning target.")
+@click.option("--action", "-a", type=click.Choice(["create", "update", "delete"]), default="create", help="Action to preview.")
+@click.option("--config", "-c", "config_file", default="globals.yaml", help="Path to globals.yaml configuration.")
+@click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml credentials.")
+@click.option("--dry-run", is_flag=True, default=False, help="Preview plan in dry-run mode.")
+@click.option("--json", "json_output", is_flag=True, default=False, help="Emit machine-readable JSON output.")
+def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
+    """Preview stacks, containers, and Guacamole objects to be created or deleted."""
+    engine = ProvisionEngine(globals_path=config_file, clouds_path=clouds, dry_run=dry_run)
+    plan = engine.plan(target=target, action=action)
+    payload = {
+        "target": plan.target,
+        "action": plan.action,
+        "dry_run": plan.dry_run,
+        "stacks_to_create": plan.stacks_to_create,
+        "stacks_to_delete": plan.stacks_to_delete,
+        "guac_groups": plan.guac_groups,
+        "guac_connections": plan.guac_connections,
+        "guac_users": plan.guac_users,
+        "containers_to_create": plan.containers_to_create,
+        "warnings": plan.warnings,
+    }
+    if json_output:
+        click.echo(json.dumps(payload, indent=2))
+        return
+
+    table = Table(title=f"Provisioning Plan ({plan.target} / {plan.action})", border_style="cyan")
+    table.add_column("Resource Type", style="bold")
+    table.add_column("Targets")
+    table.add_row("Stacks to Create", ", ".join(plan.stacks_to_create) or "-")
+    table.add_row("Stacks to Delete", ", ".join(plan.stacks_to_delete) or "-")
+    table.add_row("Guacamole Groups", ", ".join(plan.guac_groups) or "-")
+    table.add_row("Guacamole Connections", ", ".join(plan.guac_connections) or "-")
+    table.add_row("Guacamole Users", str(len(plan.guac_users)))
+    table.add_row("Swift Containers", ", ".join(plan.containers_to_create) or "-")
+    console.print(table)
+    for w in plan.warnings:
+        console.print(f"[yellow]Warning: {w}[/yellow]")
 
 
 @cli.command("provision")
@@ -63,37 +117,82 @@ def cli():
 @click.option("--dry-run", is_flag=True, default=False, help="Simulate execution without modifying real cloud resources.")
 @click.option("--debug", is_flag=True, default=False, help="Enable verbose debug logging.")
 @click.option("--delay", type=float, default=None, help="Override pause delay between API actions in seconds.")
+@click.option("--retries", type=int, default=0, help="Number of retries for transient cloud/API failures.")
+@click.option("--timeout", type=float, default=None, help="Optional timeout hint in seconds.")
+@click.option("--ignore-missing", is_flag=True, default=False, help="Ignore missing resources during delete.")
 @click.option("--export-users", "export_path", default=None, help="Export generated users to CSV/JSON file path.")
-def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, export_path):
+@click.option("--json", "json_output", is_flag=True, default=False, help="Emit machine-readable JSON summary to stdout.")
+@click.option("--quiet", "-q", is_flag=True, default=False, help="Suppress Rich banner and progress panels.")
+def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, retries, timeout, ignore_missing, export_path, json_output, quiet):
     """Deploy, update, or tear down a cyber range."""
-    mode_text = "[bold yellow]DRY-RUN SIMULATION[/bold yellow]" if dry_run else "[bold green]LIVE EXECUTION[/bold green]"
-    console.print(Panel(f"Target: [cyan]{target}[/cyan] | Action: [cyan]{action}[/cyan] | Mode: {mode_text}", title="Range Provisioner", border_style="blue"))
+    def _handle_sigterm(signum, frame):
+        if json_output:
+            click.echo(json.dumps({"success": False, "signal": signum, "errors": ["Received termination signal"]}))
+        elif not quiet:
+            console.print("\n[yellow]Received termination signal; shutting down cleanly.[/yellow]")
+        sys.exit(143)
 
-    engine = ProvisionEngine(globals_path=config_file, clouds_path=clouds, debug=debug, dry_run=dry_run)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _handle_sigterm)
+
+    if not json_output and not quiet:
+        mode_text = "[bold yellow]DRY-RUN SIMULATION[/bold yellow]" if dry_run else "[bold green]LIVE EXECUTION[/bold green]"
+        console.print(Panel(f"Target: [cyan]{target}[/cyan] | Action: [cyan]{action}[/cyan] | Mode: {mode_text}", title="Range Provisioner", border_style="blue"))
+
+    engine = ProvisionEngine(
+        globals_path=config_file,
+        clouds_path=clouds,
+        debug=debug,
+        dry_run=dry_run,
+        retries=retries,
+        timeout=timeout,
+        ignore_missing=ignore_missing,
+    )
     result = engine.run(target=target, action=action, delay_override=delay)
 
+    if result.success and export_path:
+        _export_users_from_config(config_file, export_path)
+
+    if json_output:
+        click.echo(json.dumps({
+            "success": result.success,
+            "target": result.target,
+            "action": result.action,
+            "dry_run": result.dry_run,
+            "duration_seconds": result.duration_seconds,
+            "errors": result.errors,
+        }, indent=2))
+        if not result.success:
+            sys.exit(_classify_error_exit_code(result.errors))
+        return
+
     if result.success:
-        console.print(f"\n[bold green][SUCCESS] Provisioning finished successfully in {result.duration_seconds}s![/bold green]")
-        if export_path:
-            _export_users_from_config(config_file, export_path)
+        if not quiet:
+            console.print(f"\n[bold green][SUCCESS] Provisioning finished successfully in {result.duration_seconds}s![/bold green]")
     else:
-        console.print(f"\n[bold red][FAILED] Provisioning failed after {result.duration_seconds}s:[/bold red]")
-        for err in result.errors:
-            console.print(f"  [red]- {err}[/red]")
-        sys.exit(1)
+        if not quiet:
+            console.print(f"\n[bold red][FAILED] Provisioning failed after {result.duration_seconds}s:[/bold red]")
+            for err in result.errors:
+                console.print(f"  [red]- {err}[/red]")
+        sys.exit(_classify_error_exit_code(result.errors))
 
 
 @cli.command("validate")
 @click.option("--config", "-c", "config_file", default="globals.yaml", help="Path to globals.yaml.")
 @click.option("--heat", "heat_file", default=None, help="Path to Heat template (defaults from globals).")
 @click.option("--guac", "guac_file", default=None, help="Path to Guacamole template (defaults from globals).")
-def validate_cmd(config_file, heat_file, guac_file):
+@click.option("--json", "json_output", is_flag=True, default=False, help="Emit machine-readable JSON validation report.")
+def validate_cmd(config_file, heat_file, guac_file, json_output):
     """Validate template syntax, Jinja rendering, and configuration schemas."""
-    console.print(f"[bold cyan]Validating Range Configuration Files...[/bold cyan]")
+    if not json_output:
+        console.print(f"[bold cyan]Validating Range Configuration Files...[/bold cyan]")
 
     if not os.path.exists(config_file):
-        console.print(f"[red]Error: Config file '{config_file}' not found![/red]")
-        sys.exit(1)
+        if json_output:
+            click.echo(json.dumps({"is_valid": False, "errors": [f"Config file '{config_file}' not found"], "warnings": []}))
+        else:
+            console.print(f"[red]Error: Config file '{config_file}' not found![/red]")
+        sys.exit(2)
 
     globals_raw = open(config_file, "r", encoding="utf-8").read()
     g_res = validate_globals(globals_raw)
@@ -121,6 +220,17 @@ def validate_cmd(config_file, heat_file, guac_file):
         guac_content = open(guac_file, "r", encoding="utf-8").read()
 
     res = validate_range_package(globals_raw, heat_content, guac_content)
+
+    if json_output:
+        click.echo(json.dumps({
+            "is_valid": len(res.errors) == 0,
+            "errors": res.errors,
+            "warnings": res.warnings,
+            "info": res.info,
+        }, indent=2))
+        if res.errors:
+            sys.exit(2)
+        return
 
     table = Table(title="Validation Report", border_style="blue")
     table.add_column("Component", style="bold")
@@ -390,24 +500,28 @@ outputs:
 @click.option("--type", "-t", "conn_type", type=click.Choice(["openstack", "guacamole"]), default="openstack", help="Connection type.")
 def test_connection_cmd(clouds, cloud, conn_type):
     """Test connection credentials to OpenStack or Guacamole."""
-    use_os_token = conn_type == "openstack" and bool(os.environ.get("OS_TOKEN"))
+    try:
+        from src.utils import connections as conn_utils
+    except ImportError:
+        from utils import connections as conn_utils
+
+    use_env_auth = (
+        (conn_type == "openstack" and bool(os.environ.get("OS_TOKEN")))
+        or (conn_type == "guacamole" and conn_utils.has_guacamole_env_config())
+    )
     cloud_config = {}
 
     if os.path.exists(clouds):
         clouds_dict = load_template.load_template(clouds) or {}
         cloud_config = clouds_dict.get("clouds", {}).get(cloud, {})
-        if not cloud_config and not use_os_token:
+        if not cloud_config and not use_env_auth:
             console.print(f"[red]Error: Cloud '{cloud}' not found in '{clouds}'![/red]")
-            sys.exit(1)
-    elif not use_os_token:
+            sys.exit(3)
+    elif not use_env_auth:
         console.print(f"[red]Error: Clouds file '{clouds}' not found![/red]")
-        sys.exit(1)
+        sys.exit(3)
 
     console.print(f"[bold cyan]Connecting to {conn_type} cloud '{cloud}'...[/bold cyan]")
-    try:
-        from src.utils import connections as conn_utils
-    except ImportError:
-        from utils import connections as conn_utils
 
     if conn_type == "openstack":
         conn = conn_utils.openstack_connection(cloud, cloud_config, debug=True)

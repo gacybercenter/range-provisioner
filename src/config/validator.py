@@ -127,11 +127,14 @@ def validate_heat_template(content_or_dict: Any) -> ValidationResult:
     return result
 
 
-def validate_guacamole_template(content_or_dict: Any) -> ValidationResult:
+_VALID_GUAC_PROTOCOLS = {"rdp", "ssh", "vnc", "telnet", "kubernetes"}
+
+
+def validate_guacamole_template(content_or_dict: Any, context: Optional[Dict[str, Any]] = None) -> ValidationResult:
     result = ValidationResult()
 
     if isinstance(content_or_dict, str):
-        is_jinja, rendered, j_err = render_jinja_string(content_or_dict)
+        is_jinja, rendered, j_err = render_jinja_string(content_or_dict, context=context)
         yaml_content = rendered if is_jinja and rendered else content_or_dict
         valid, data, err = validate_yaml_syntax(yaml_content, "Guacamole template")
         if not valid:
@@ -144,12 +147,16 @@ def validate_guacamole_template(content_or_dict: Any) -> ValidationResult:
         result.add_error("Guacamole template must be a YAML dictionary")
         return result
 
-    groups = data.get("groups", {})
-    conn_templates = data.get("connectionTemplates", {})
-    users = data.get("users", {})
+    groups = data.get("groups") or {}
+    conn_templates = data.get("connectionTemplates") or {}
+    users = data.get("users") or {}
+
+    if not groups and not conn_templates and not users:
+        result.add_error("Guacamole template must define at least one of 'groups', 'connectionTemplates', or 'users'")
+        return result
 
     if not groups:
-        result.add_error("No 'groups' section found in Guacamole template")
+        result.add_warning("No 'groups' section found in Guacamole template; connections will be placed under ROOT")
     elif not isinstance(groups, dict):
         result.add_error("'groups' must be a dictionary of connection groups")
     else:
@@ -161,10 +168,49 @@ def validate_guacamole_template(content_or_dict: Any) -> ValidationResult:
     elif isinstance(conn_templates, dict):
         result.info["connection_count"] = len(conn_templates)
         result.info["connection_templates"] = list(conn_templates.keys())
+        group_names = set(groups.keys()) if isinstance(groups, dict) else set()
+        for tname, tdata in conn_templates.items():
+            if not isinstance(tdata, dict):
+                continue
+            proto = tdata.get("protocol")
+            if proto and str(proto).lower() not in _VALID_GUAC_PROTOCOLS:
+                result.add_warning(f"Connection template '{tname}' uses unrecognized protocol '{proto}'")
+            port = (tdata.get("parameters") or {}).get("port")
+            if port is not None:
+                try:
+                    p_int = int(port)
+                    if not (1 <= p_int <= 65535):
+                        result.add_error(f"Connection template '{tname}' has out-of-range port {port}")
+                except (TypeError, ValueError):
+                    result.add_error(f"Connection template '{tname}' has invalid non-numeric port '{port}'")
+            parent = tdata.get("parent")
+            if parent and parent != "ROOT" and parent not in group_names:
+                result.add_warning(f"Connection template '{tname}' references non-existent parent group '{parent}'")
 
     if users and isinstance(users, dict):
         result.info["user_count"] = len(users)
         result.info["users"] = list(users.keys())
+        template_keys = list(conn_templates.keys()) if isinstance(conn_templates, dict) else []
+        template_patterns = [
+            str((tdata or {}).get("pattern", tkey))
+            for tkey, tdata in (conn_templates.items() if isinstance(conn_templates, dict) else [])
+        ]
+        for uname, udata in users.items():
+            if not isinstance(udata, dict):
+                continue
+            cperms = (udata.get("permissions") or {}).get("connectionPermissions") or []
+            for perm in cperms:
+                if template_keys:
+                    try:
+                        pat = re.compile(str(perm))
+                        matched = any(
+                            pat.search(tk) or str(perm).startswith(tk) or tk in str(perm)
+                            for tk in template_keys + template_patterns
+                        )
+                        if not matched:
+                            result.add_warning(f"User '{uname}' permission '{perm}' does not match any defined connectionTemplate")
+                    except re.error:
+                        result.add_warning(f"User '{uname}' has invalid regex in connectionPermissions: '{perm}'")
 
     if isinstance(groups, dict):
         group_names = set(groups.keys())
@@ -192,7 +238,11 @@ def validate_range_package(globals_data: Any, heat_data: Optional[Any] = None, g
         result.info["heat"] = h_res.info
 
     if guac_data is not None:
-        gu_res = validate_guacamole_template(guac_data)
+        guac_ctx = {
+            "organization": g_res.info.get("organization"),
+            "amount": g_res.info.get("heat_stacks_amount"),
+        }
+        gu_res = validate_guacamole_template(guac_data, context=guac_ctx)
         result.errors.extend(gu_res.errors)
         result.warnings.extend(gu_res.warnings)
         result.info["guacamole"] = gu_res.info

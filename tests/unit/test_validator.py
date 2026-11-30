@@ -85,6 +85,33 @@ groups:
         res = validate_guacamole_template(raw)
         self.assertTrue(len(res.warnings) > 0)
 
+    def test_validate_guac_without_groups_is_valid_with_warning(self):
+        raw = """
+connectionTemplates:
+  direct_box:
+    parent: ROOT
+    protocol: ssh
+    parameters:
+      hostname: 10.0.0.10
+      port: 22
+"""
+        res = validate_guacamole_template(raw)
+        self.assertTrue(res.is_valid)
+        self.assertTrue(any("ROOT" in w for w in res.warnings))
+
+    def test_validate_guac_invalid_port_fails(self):
+        raw = """
+connectionTemplates:
+  bad_box:
+    parent: ROOT
+    protocol: ssh
+    parameters:
+      port: 99999
+"""
+        res = validate_guacamole_template(raw)
+        self.assertFalse(res.is_valid)
+        self.assertTrue(any("out-of-range port" in e for e in res.errors))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,30 +63,46 @@ def provision(oconn: object,
             return
         guac_file = guacamole_globals.get('guac_file')
         template_dir = globals_dict.get('template_dir')
-        conn_params = load_template.load_yaml_file(guac_file, template_dir, debug)
+        jinja_ctx = {
+            'globals': globals_dict,
+            'organization': globals_dict.get('organization'),
+            'amount': globals_dict.get('amount'),
+            'guacamole': guacamole_globals,
+        }
+        conn_params = load_template.load_yaml_file(guac_file, template_dir, debug, context=jinja_ctx)
 
-    if not conn_params or 'groups' not in conn_params:
+    if not conn_params or not any(k in conn_params for k in ('groups', 'connectionTemplates', 'users')):
         msg_format.error_msg(f"Failed to load or generate Guacamole configuration parameters.", endpoint)
         return
 
-
     if not create:
+        groups_cfg = conn_params.get('groups') or {}
         names = [
             group
-            for group, data in conn_params['groups'].items()
-            if data.get('parent') == 'ROOT'
+            for group, data in groups_cfg.items()
+            if isinstance(data, dict) and data.get('parent') == 'ROOT'
         ]
 
-        if not names:
-            msg_format.error_msg("No connection groups specified in the config file.",
-                                 "Guacamole")
-            return
-
-        current_connections = CurrentConnections(gconn,
-                                                 'ROOT',
-                                                 names,
-                                                 debug)
-        current_connections.delete(delay=pause)
+        if names:
+            current_connections = CurrentConnections(gconn,
+                                                     'ROOT',
+                                                     names,
+                                                     debug)
+            current_connections.delete(delay=pause)
+        elif conn_params.get('connectionTemplates'):
+            conn_names = [
+                (cdata or {}).get('name', cname)
+                for cname, cdata in conn_params['connectionTemplates'].items()
+            ]
+            current_connections = CurrentConnections(gconn,
+                                                     'ROOT',
+                                                     conn_names,
+                                                     debug)
+            current_connections.delete(delay=pause)
+        else:
+            msg_format.info_msg("No ROOT connection groups or templates specified for deletion.",
+                                "Guacamole",
+                                debug)
 
         current_users = CurrentUsers(gconn,
                                      org_name,
