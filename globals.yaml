@@ -1,18 +1,23 @@
-#YAML for storing range provisioning parameters
+# YAML for storing range provisioning parameters
 globals:
   debug: True # debug mode (True) or not (False)
   artifacts: True # artifacts (True) or not (False)
-  organization: automation # top level identifier for guac users
+  organization: cyberrange # top-level identifier for range & guac users
   # template_dir: templates # directory containing templates
-  provision: # provision range (True) or not (False)
+  provision: # master provision flag (True/False), leave blank to use per-service flags
+  parameters: # shared top-level parameters (overridden by heat.parameters or guacamole.parameters)
+    - username: student
+    - password: StudentPass123!
 
 guacamole:
   provision: True # provision guacamole (True) or not (False)
   update: True # update guacamole users (True) or not (False)
   cloud: guac # name of cloud to use
   guac_file: templates/guac.yaml # name of guacamole config file
-  org_name: automation # name of the guacamole organization
+  org_name: cyberrange # name of the guacamole organization
   pause: 0.5 # pause between each guacamole action in seconds
+  parameters: # optional Guacamole-specific overrides (takes precedence over globals.parameters)
+    - port: 3389
 
 heat:
   provision: True # provision heat (True) or not (False)
@@ -26,9 +31,8 @@ heat:
   pause: 0.5 # pause between each heat action in seconds
   rollback: False # enable automatic Heat rollback on stack failure
   jinja: True # use jinja (True) or not (False)
-  parameters: # Update existing heat parameters
-  - username: test
-  - count: 2
+  parameters: # optional Heat-specific overrides (takes precedence over globals.parameters and env.yaml)
+    - count: 2
 
 swift:
   provision: False # provision swift (True) or not (False)

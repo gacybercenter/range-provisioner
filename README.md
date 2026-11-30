@@ -92,11 +92,34 @@ docker tag range-provisioner:latest registry.example.com/cyberrange/range-provis
 docker push registry.example.com/cyberrange/range-provisioner:2.0.0
 ```
 
-### 4. Run the Container
+### 4. Pull from a Container Registry
 
-Mount your range project directory (`globals.yaml`, `templates/`, `assets/`) to `/workspace`:
+To use a pre-built image published by CI (e.g. GitLab Container Registry):
 
 ```bash
+# Authenticate if the registry is private (use a GitLab Personal/Deploy Token with read_registry)
+docker login registry.example.com -u <username>
+
+# Pull the latest release (or a specific commit SHA tag)
+docker pull registry.example.com/your-org/range-provisioner:latest
+# or:
+docker pull registry.example.com/your-org/range-provisioner:<commit-sha>
+```
+
+> [!TIP]
+> For Podman, replace `docker` with `podman` (`podman login`, `podman pull`, `podman run`).
+
+### 5. Run the Container
+
+Mount your range project directory (`globals.yaml`, `templates/`, `assets/`) to `/workspace` (using either a local `range-provisioner:latest` tag or the pulled registry image):
+
+```bash
+# Preview the provisioning plan
+docker run --rm \
+  -v "$(pwd)":/workspace \
+  registry.example.com/your-org/range-provisioner:latest \
+  plan --config globals.yaml --action create
+
 # Provision using environment-variable credentials (no clouds.yaml needed)
 docker run --rm \
   -v "$(pwd)":/workspace \
@@ -106,13 +129,15 @@ docker run --rm \
   -e GUAC_HOST="$GUAC_HOST" \
   -e GUAC_USERNAME="$GUAC_USERNAME" \
   -e GUAC_PASSWORD="$GUAC_PASSWORD" \
-  range-provisioner:latest provision --target full --action create --json --retries 2
+  registry.example.com/your-org/range-provisioner:latest \
+  provision --target full --action create --json --retries 2
 
 # Or mount clouds.yaml read-only instead of passing credential env vars
 docker run --rm \
   -v "$(pwd)":/workspace \
   -v "$(pwd)/clouds.yaml":/workspace/clouds.yaml:ro \
-  range-provisioner:latest provision --target full --action create
+  registry.example.com/your-org/range-provisioner:latest \
+  provision --target full --action create
 
 # Idempotent deprovision
 docker run --rm \
@@ -123,7 +148,86 @@ docker run --rm \
   -e GUAC_HOST="$GUAC_HOST" \
   -e GUAC_USERNAME="$GUAC_USERNAME" \
   -e GUAC_PASSWORD="$GUAC_PASSWORD" \
-  range-provisioner:latest provision --target full --action delete --ignore-missing --json
+  registry.example.com/your-org/range-provisioner:latest \
+  provision --target full --action delete --ignore-missing --json
+```
+
+### 6. GitLab CI/CD Pipeline Example
+
+Example `.gitlab-ci.yml` for a cyber-range repository using the `range-provisioner` container, automatic `globals.yaml` placeholder/Jinja rendering (no `grep`/`sed` needed), and a `preflight` validation stage:
+
+```yaml
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+
+default:
+  tags:
+    - docker-gcc
+  image:
+    name: registry.example.com/your-org/range-provisioner:latest
+    entrypoint: [""]
+  before_script: |
+    cp "$clouds" clouds.yaml
+  after_script: |
+    rm -f clouds.yaml
+  timeout: 12h
+  retry:
+    max: 2
+    when:
+      - stuck_or_timeout_failure
+      - scheduler_failure
+      - stale_schedule
+      - runner_system_failure
+
+stages:
+  - preflight
+  - object_upload
+  - heat_deploy
+  - guac_provision
+
+preflight:
+  stage: preflight
+  script: |
+    range-provisioner --workdir "$CI_PROJECT_DIR" validate --config globals.yaml
+    range-provisioner --workdir "$CI_PROJECT_DIR" plan --config globals.yaml
+    range-provisioner --workdir "$CI_PROJECT_DIR" provision --dry-run --config globals.yaml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+    - if: '$CI_COMMIT_TAG'
+
+object_upload:
+  stage: object_upload
+  script: |
+    if echo "$CI_COMMIT_MESSAGE" | grep -qE '\[delete(-swift)?\]'; then
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target swift --action delete --ignore-missing
+    else
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target swift --action create
+    fi
+  rules:
+    - if: ($CI_COMMIT_MESSAGE =~ /\[build]/ || $CI_COMMIT_MESSAGE =~ /\[delete]/) || ($CI_COMMIT_MESSAGE =~ /\[build-swift]/) || ($CI_COMMIT_MESSAGE =~ /\[delete-swift]/)
+
+heat_deploy:
+  stage: heat_deploy
+  script: |
+    if echo "$CI_COMMIT_MESSAGE" | grep -qE '\[delete(-heat)?\]'; then
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target heat --action delete --ignore-missing
+    else
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target heat --action create --retries 2
+    fi
+  rules:
+    - if: ($CI_COMMIT_MESSAGE =~ /\[build]/ || $CI_COMMIT_MESSAGE =~ /\[delete]/) || ($CI_COMMIT_MESSAGE =~ /\[build-heat]/) || ($CI_COMMIT_MESSAGE =~ /\[delete-heat]/)
+
+guac_provision:
+  stage: guac_provision
+  script: |
+    if echo "$CI_COMMIT_MESSAGE" | grep -qE '\[delete(-guacamole)?\]'; then
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target guacamole --action delete --ignore-missing
+    else
+      range-provisioner --workdir "$CI_PROJECT_DIR" provision --target guacamole --action create --retries 2
+    fi
+  rules:
+    - if: ($CI_COMMIT_MESSAGE =~ /\[build]/ || $CI_COMMIT_MESSAGE =~ /\[delete]/) || ($CI_COMMIT_MESSAGE =~ /\[build-guacamole]/) || ($CI_COMMIT_MESSAGE =~ /\[delete-guacamole]/)
 ```
 
 ---
@@ -227,6 +331,11 @@ python src/provisioner.py --action guacamole
 
 ### `globals.yaml`
 
+`globals.parameters` defines shared top-level parameters, while `heat.parameters` and `guacamole.parameters` override them for their respective services:
+
+- **Heat precedence**: `main.yaml` defaults < `env.yaml` < `globals.parameters` < `heat.parameters`
+- **Guacamole precedence**: `globals.parameters` < `heat.parameters` < `guacamole.parameters`
+
 ```yaml
 globals:
   debug: false
@@ -234,6 +343,9 @@ globals:
   organization: cyberrange
   amount: 2
   provision: true
+  parameters:
+    - username: student
+    - password: StudentPass123!
 
 guacamole:
   provision: true
@@ -242,6 +354,8 @@ guacamole:
   guac_file: templates/guac.yaml
   org_name: cyberrange
   pause: 0.1
+  parameters:
+    - port: 3389
 
 heat:
   provision: true
@@ -255,6 +369,8 @@ heat:
   pause: 0.1
   rollback: false
   jinja: true
+  parameters:
+    - count: 2
 
 swift:
   provision: false
@@ -266,22 +382,17 @@ swift:
 
 ### `templates/env.yaml`
 
-OpenStack Heat environment file for build parameters (`main.yaml` defaults < `env.yaml` < `globals.yaml`):
+OpenStack Heat environment file for build parameters (`main.yaml` defaults < `env.yaml` < `globals.parameters` < `heat.parameters`):
 
 ```yaml
 parameters:
-  instance_id: ncu_scratch
-  username: kali
-  root_password: P@ssw0rd
-  password: password
-  tenant_id: db413974768f4743a1689072f27da5d2
-  apt_cache_proxy: 10.100.1.84
-  container_name: alphanox
-  dashboard: dashboard.training
-  dashboard_record: 10.100.1.85
-  nameserver: 10.100.10.3
-  count: 2
-  kali.image: kali24
+  username: student
+  password: StudentPass123!
+  image: ubuntu-22.04
+  flavor: m1.medium
+  external_network: public
+  nameserver: 1.1.1.1
+  count: 1
 
 parameter_defaults: {}
 resource_registry: {}
@@ -289,7 +400,7 @@ resource_registry: {}
 
 ### `templates/guac.yaml`
 
-`globals.yaml` values (`organization`, `amount`, `globals`, `guacamole`) are injected into Jinja rendering automatically. `groups` and `stacks` are optional, and `hostname` / `guacd-hostname` can be hardset to IP addresses:
+`globals.yaml` values (`org_name` / `organization`, `amount` from `heat.amount` or `globals.amount`, and all keys under `globals.parameters`, `heat.parameters`, and `guacamole.parameters` — with `guacamole.parameters` taking highest precedence) are automatically available in `guac.yaml` as both Jinja2 variables (`{{ org_name }}`, `{{ amount }}`, `{{ username }}`) and legacy `__PLACEHOLDER__` tokens (`__ORGANIZATION_NAME__`, `__AMOUNT__`, `__USERNAME__`, `__PASSWORD__`, `__ROOTPASS__`, or any `__<KEY>__`). `groups` and `stacks` are optional, and `hostname` / `guacd-hostname` can be hardset to IP addresses:
 
 ```yaml
 guacd:

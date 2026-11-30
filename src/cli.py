@@ -37,7 +37,7 @@ try:
         validate_heat_template,
         validate_guacamole_template,
     )
-    from src.utils import load_template
+    from src.utils import load_template, msg_format
 except ImportError:
     from provision.engine import ProvisionEngine, ProvisioningPlan
     from config.validator import (
@@ -46,7 +46,7 @@ except ImportError:
         validate_heat_template,
         validate_guacamole_template,
     )
-    from utils import load_template
+    from utils import load_template, msg_format
 
 console = Console(safe_box=True)
 
@@ -175,7 +175,7 @@ def provision_cmd(target, action, config_file, clouds, dry_run, debug, delay, re
 
     if result.success:
         if not quiet:
-            console.print(f"\n[bold green][SUCCESS] Provisioning finished successfully in {result.duration_seconds}s![/bold green]")
+            msg_format.success_msg(f"✓ Provisioning finished successfully in {result.duration_seconds}s!", "Provisioner")
     else:
         if not quiet:
             console.print(f"\n[bold red][FAILED] Provisioning failed after {result.duration_seconds}s:[/bold red]")

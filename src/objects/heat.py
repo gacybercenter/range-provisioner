@@ -86,8 +86,8 @@ class HeatStack:
             return None
 
         if self.stack:
-            msg_format.error_msg(f"Can't create stack. '{self.name}' already exists.",
-                                 self.endpoint)
+            msg_format.warning_msg(f"Can't create stack. '{self.name}' already exists.",
+                                   self.endpoint)
             return None
 
         msg_format.general_msg(f"Creating stack '{self.name}'...",
@@ -131,8 +131,8 @@ class HeatStack:
         """
 
         if not self.stack:
-            msg_format.error_msg(f"Stack '{self.name}' doesn't exist.",
-                                 self.endpoint)
+            msg_format.warning_msg(f"Stack '{self.name}' doesn't exist.",
+                                   self.endpoint)
             return None
 
         msg_format.general_msg(f"Deleting stack '{self.name}'...",
@@ -203,8 +203,8 @@ class HeatStack:
         Rolls back an existing Heat stack to its previous state.
         """
         if not self.stack:
-            msg_format.error_msg(f"Stack '{self.name}' doesn't exist for rollback.",
-                                 self.endpoint)
+            msg_format.warning_msg(f"Stack '{self.name}' doesn't exist for rollback.",
+                                   self.endpoint)
             return None
 
         msg_format.general_msg(f"Rolling back stack '{self.name}'...",

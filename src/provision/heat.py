@@ -109,7 +109,8 @@ def provision(conn: object,
                                                       heat_params,
                                                       endpoint,
                                                       debug,
-                                                      env_data=env_data)
+                                                      env_data=env_data,
+                                                      global_params=globals_dict.get('parameters'))
 
     if not heat_globals.get('jinja'):
         msg_format.general_msg(f"The {endpoint} var 'jinja' is unset. Using default False...",

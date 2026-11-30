@@ -63,12 +63,11 @@ def provision(oconn: object,
             return
         guac_file = guacamole_globals.get('guac_file')
         template_dir = globals_dict.get('template_dir')
-        jinja_ctx = {
-            'globals': globals_dict,
-            'organization': globals_dict.get('organization'),
-            'amount': globals_dict.get('amount'),
-            'guacamole': guacamole_globals,
-        }
+        jinja_ctx = load_template.build_guac_context(
+            globals_dict,
+            guacamole_globals,
+            guacamole_globals.get('_heat'),
+        )
         conn_params = load_template.load_yaml_file(guac_file, template_dir, debug, context=jinja_ctx)
 
     if not conn_params or not any(k in conn_params for k in ('groups', 'connectionTemplates', 'users')):

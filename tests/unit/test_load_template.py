@@ -45,6 +45,56 @@ class TestTemplateLoader(unittest.TestCase):
             result = load_template.load_template(self.template_name)
             self.assertEqual(result, {})
 
+    def test_build_guac_context_and_placeholder_substitution(self):
+        ctx = load_template.build_guac_context(
+            globals_dict={'organization': 'fallback'},
+            guacamole_globals={'org_name': 'gravity-falls-2'},
+            heat_globals={
+                'amount': 3,
+                'parameters': [
+                    {'username': 'user'},
+                    {'password': 'passw0rd'},
+                    {'rootpass': 'p@ssw0rd'},
+                ],
+            },
+        )
+        raw = "org: __ORGANIZATION_NAME__\namount: __AMOUNT__\nuser: __USERNAME__\npass: __PASSWORD__\nroot: __ROOTPASS__"
+        rendered = load_template._substitute_placeholders(raw, ctx)
+        self.assertIn("org: gravity-falls-2", rendered)
+        self.assertIn("amount: 3", rendered)
+        self.assertIn("user: user", rendered)
+        self.assertIn("pass: passw0rd", rendered)
+        self.assertIn("root: p@ssw0rd", rendered)
+
+    def test_build_guac_context_precedence(self):
+        ctx = load_template.build_guac_context(
+            globals_dict={
+                'organization': 'base_org',
+                'parameters': [
+                    {'username': 'global_user'},
+                    {'password': 'global_pass'},
+                    {'rootpass': 'global_root'},
+                ],
+            },
+            heat_globals={
+                'amount': 2,
+                'parameters': [
+                    {'password': 'heat_pass'},
+                    {'rootpass': 'heat_root'},
+                ],
+            },
+            guacamole_globals={
+                'org_name': 'guac_org',
+                'parameters': [
+                    {'password': 'guac_pass'},
+                ],
+            },
+        )
+        self.assertEqual(ctx['username'], 'global_user')
+        self.assertEqual(ctx['rootpass'], 'heat_root')
+        self.assertEqual(ctx['password'], 'guac_pass')
+        self.assertEqual(ctx['org_name'], 'guac_org')
+
 
 if __name__ == '__main__':
     unittest.main()

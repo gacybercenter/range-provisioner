@@ -852,8 +852,8 @@ class NewConnections():
                     if re.search(guacd_host, name)
                 ), guacd_host
             )
-        msg_format.error_msg(f"Guacd host '{guacd_host}' not found in {addresses}.",
-                             self.endpoint)
+        msg_format.warning_msg(f"Guacd host '{guacd_host}' not found in {addresses}.",
+                               self.endpoint)
         return ''
 
     def _create_sharing_profiles(self,

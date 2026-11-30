@@ -67,3 +67,17 @@ def general_msg(text: str | list | dict,
     print(Fore.YELLOW + endpoint + "[INFO]".ljust(12) + Fore.RESET, end='')
     print(text)
     dispatcher.dispatch("INFO", str(text), endpoint=endpoint_name)
+
+
+def warning_msg(text: str | list | dict,
+                endpoint='') -> None:
+    """
+    Prints a warning message to the console with an optional endpoint prefix.
+    """
+    endpoint_name = endpoint
+    if endpoint:
+        endpoint = endpoint.ljust(12)
+
+    print(Fore.YELLOW + endpoint + "[WARNING]".ljust(12) + Fore.RESET, end='')
+    print(text)
+    dispatcher.dispatch("WARNING", str(text), endpoint=endpoint_name)

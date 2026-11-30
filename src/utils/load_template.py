@@ -10,6 +10,68 @@ except ImportError:
     from utils import msg_format
 
 
+def _extract_params_dict(section: dict | None) -> dict:
+    """Normalize a section's ``parameters`` (list of dicts or dict) into a flat dict."""
+    if not isinstance(section, dict):
+        return {}
+    raw_params = section.get('parameters')
+    if isinstance(raw_params, dict):
+        return dict(raw_params)
+    if isinstance(raw_params, list):
+        merged: dict = {}
+        for item in raw_params:
+            if isinstance(item, dict):
+                merged.update(item)
+        return merged
+    return {}
+
+
+def build_guac_context(globals_dict: dict | None = None,
+                       guacamole_globals: dict | None = None,
+                       heat_globals: dict | None = None) -> dict:
+    """
+    Build a template rendering context from globals.yaml sections
+    (globals, heat, and guacamole).
+    Parameter precedence: globals.parameters < heat.parameters < guacamole.parameters.
+    """
+    g = globals_dict or {}
+    guac = guacamole_globals or {}
+    heat = heat_globals or {}
+
+    org_name = guac.get('org_name') or g.get('organization')
+    amount = heat.get('amount') if heat.get('amount') is not None else g.get('amount')
+
+    ctx: dict = {
+        'globals': g,
+        'guacamole': guac,
+        'heat': heat,
+        'organization': org_name,
+        'org_name': org_name,
+        'amount': amount,
+    }
+
+    ctx.update(_extract_params_dict(g))
+    ctx.update(_extract_params_dict(heat))
+    ctx.update(_extract_params_dict(guac))
+
+    return ctx
+
+
+def _substitute_placeholders(text: str, context: dict) -> str:
+    """Replace legacy __KEY__ placeholders (e.g. __ORGANIZATION_NAME__, __AMOUNT__, __USERNAME__) from context."""
+    alias_map = {
+        '__ORGANIZATION_NAME__': context.get('org_name') or context.get('organization'),
+    }
+    for key, val in context.items():
+        if val is not None and not isinstance(val, (dict, list)):
+            alias_map[f"__{str(key).upper()}__"] = val
+
+    for placeholder, val in alias_map.items():
+        if val is not None and placeholder in text:
+            text = text.replace(placeholder, str(val))
+    return text
+
+
 def load_template(template_name: str,
                   template_dir: str = '.',
                   context: dict | None = None) -> dict | None:
@@ -28,7 +90,10 @@ def load_template(template_name: str,
     try:
         env = Environment(loader=FileSystemLoader(template_dir))
         template = env.get_template(template_name)
-        parameters = safe_load(template.render(**(context or {})))
+        rendered = template.render(**(context or {}))
+        if context:
+            rendered = _substitute_placeholders(rendered, context)
+        parameters = safe_load(rendered)
 
     except TemplateSyntaxError as error:
         error_message = error.message

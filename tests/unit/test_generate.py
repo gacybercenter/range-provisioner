@@ -47,6 +47,31 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(merged['count'], 4)
         self.assertEqual(merged['nameserver'], '1.1.1.1')
 
+    def test_update_heat_params_missing_param_warns_not_errors(self):
+        from unittest.mock import patch
+        with patch('src.utils.generate.msg_format.warning_msg') as mock_warn, \
+             patch('src.utils.generate.msg_format.error_msg') as mock_err:
+            merged = update_heat_params(
+                {'parameters': [{'nonexistent': 'val'}]},
+                {},
+            )
+        self.assertEqual(merged, {})
+        mock_warn.assert_called_once()
+        mock_err.assert_not_called()
+
+    def test_update_heat_params_globals_and_heat_precedence(self):
+        heat_params = {
+            'username': {'default': 'default_u'},
+            'password': {'default': 'default_p'},
+        }
+        merged = update_heat_params(
+            {'parameters': [{'password': 'heat_p'}]},
+            heat_params,
+            global_params=[{'username': 'global_u'}, {'password': 'global_p'}],
+        )
+        self.assertEqual(merged['username'], 'global_u')
+        self.assertEqual(merged['password'], 'heat_p')
+
 
 if __name__ == '__main__':
     unittest.main()

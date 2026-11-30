@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from io import StringIO
 import sys
-from src.utils.msg_format import error_msg, info_msg, success_msg, general_msg
+from src.utils.msg_format import error_msg, info_msg, success_msg, general_msg, warning_msg
 from colorama import Fore
 
 # Your messaging module code would go here
@@ -91,6 +91,19 @@ class TestMessagingFunctions(unittest.TestCase):
         self.assertIn(Fore.GREEN, output)
         self.assertIn(test_endpoint, output)
         self.assertIn("[SUCCESS]", output)
+        self.assertIn(Fore.RESET, output)
+        self.assertIn(test_message, output)
+
+    def test_warning_msg(self):
+        test_endpoint = "test_endpoint"
+        test_message = "A warning occurred"
+
+        warning_msg(test_message, test_endpoint)
+        output = sys.stdout.getvalue()
+
+        self.assertIn(Fore.YELLOW, output)
+        self.assertIn(test_endpoint, output)
+        self.assertIn("[WARNING]", output)
         self.assertIn(Fore.RESET, output)
         self.assertIn(test_message, output)
 

@@ -12,6 +12,7 @@ class GlobalsSettings(BaseModel):
     template_dir: Optional[str] = Field(default="templates", description="Directory containing templates")
     provision: Optional[bool] = Field(default=None, description="Master provision flag")
     amount: Optional[int] = Field(default=1, description="Default number of ranges/stacks to provision")
+    parameters: Optional[List[Dict[str, Any]]] = Field(default=None, description="Shared top-level parameter overrides")
 
 
 class GuacamoleSettings(BaseModel):
@@ -21,6 +22,7 @@ class GuacamoleSettings(BaseModel):
     guac_file: str = Field(default="templates/guac.yaml", description="Path to Guacamole YAML template")
     org_name: Optional[str] = Field(default=None, description="Guacamole organization name")
     pause: float = Field(default=0.0, description="Pause between Guacamole actions in seconds")
+    parameters: Optional[List[Dict[str, Any]]] = Field(default=None, description="Overrides for Guacamole template parameters")
 
 
 class HeatSettings(BaseModel):

@@ -68,14 +68,25 @@ def set_provisioning_flags(global_create: bool | None,
     return create, update
 
 
+def _iter_param_items(raw_params: list | dict | None):
+    """Yield (key, value) pairs from a parameters list-of-dicts or dict."""
+    if isinstance(raw_params, dict):
+        yield from raw_params.items()
+    elif isinstance(raw_params, list):
+        for item in raw_params:
+            if isinstance(item, dict):
+                yield from item.items()
+
+
 def update_heat_params(heat_globals: dict,
                        heat_params: dict,
                        endpoint: str = '',
                        debug: bool = False,
-                       env_data: dict | None = None) -> dict:
+                       env_data: dict | None = None,
+                       global_params: list | dict | None = None) -> dict:
     """
-    Updates the heat parameters based on env.yaml and the heat globals.
-    Precedence: template defaults < env.yaml (parameter_defaults, parameters) < globals.yaml (heat.parameters).
+    Updates the heat parameters based on env.yaml, globals.parameters, and heat.parameters.
+    Precedence: template defaults < env.yaml < globals.parameters < heat.parameters.
     """
     
     msg_format.general_msg(f"Updating heat parameters with global values.",
@@ -101,21 +112,28 @@ def update_heat_params(heat_globals: dict,
                             debug
                         )
 
-    if 'parameters' in heat_globals and isinstance(heat_globals['parameters'], list):
-        for parameter in heat_globals['parameters']:
-            for key, value in parameter.items():
-                if key not in heat_params:
-                    msg_format.error_msg(
-                        f"Parameter '{key}' was not found.",
-                        endpoint
-                    )
-                    continue
-                heat_params[key] = value
-                msg_format.info_msg(
-                    f"Updated parameter '{key}' with value '{value}'.",
-                    endpoint,
-                    debug
+    for source_label, raw_params in (('globals', global_params), ('heat', heat_globals.get('parameters'))):
+        if not raw_params:
+            continue
+        if not heat_params:
+            msg_format.warning_msg(
+                f"No 'parameters' section found in Heat template; skipping {source_label} parameter overrides.",
+                endpoint
+            )
+            continue
+        for key, value in _iter_param_items(raw_params):
+            if key not in heat_params:
+                msg_format.warning_msg(
+                    f"Parameter '{key}' was not found in Heat template; skipping.",
+                    endpoint
                 )
+                continue
+            heat_params[key] = value
+            msg_format.info_msg(
+                f"Updated parameter '{key}' with value '{value}' ({source_label}).",
+                endpoint,
+                debug
+            )
 
     msg_format.success_msg(f"Updated heat parameters.",
                            endpoint)

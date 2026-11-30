@@ -417,7 +417,8 @@ class ProvisionEngine:
 
             if target in ["full", "guacamole"]:
                 msg_format.general_msg("Provisioning Guacamole...", "Guacamole")
-                self._execute_step("Guacamole", guac.provision, oconn, gconn, globals_settings, guac_settings, self.debug, is_delete=is_delete)
+                guac_run_settings = {**guac_settings, "_heat": heat_settings}
+                self._execute_step("Guacamole", guac.provision, oconn, gconn, globals_settings, guac_run_settings, self.debug, is_delete=is_delete)
 
             result.success = True
             msg_format.success_msg("Range provisioning completed successfully.", endpoint)
