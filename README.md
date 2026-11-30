@@ -59,13 +59,44 @@ range-provisioner-web --host 0.0.0.0 --port 8000
 
 ---
 
-## Container Usage (Docker)
+## Container Usage (Docker / Podman)
 
-Build and run the CLI in a slim non-root container (`python:3.12-slim`) with your range directory mounted to `/workspace`:
+The repository includes a multi-stage [Dockerfile](Dockerfile) (`python:3.12-slim`) that installs `range-provisioner` as a non-root user (`provisioner`, UID `10001`) with `WORKDIR /workspace` and `ENTRYPOINT ["range-provisioner"]`.
+
+### 1. Build the Image
+
+From the repository root:
 
 ```bash
-docker build -t range-provisioner .
+# Build with Docker
+docker build -t range-provisioner:latest .
 
+# Or build with Podman
+podman build -t range-provisioner:latest .
+
+# Clean rebuild without layer cache
+docker build --no-cache -t range-provisioner:2.0.0 .
+```
+
+### 2. Verify the Build
+
+```bash
+docker run --rm range-provisioner:latest --version
+docker run --rm range-provisioner:latest --help
+```
+
+### 3. Tag and Push to a Registry (Optional)
+
+```bash
+docker tag range-provisioner:latest registry.example.com/cyberrange/range-provisioner:2.0.0
+docker push registry.example.com/cyberrange/range-provisioner:2.0.0
+```
+
+### 4. Run the Container
+
+Mount your range project directory (`globals.yaml`, `templates/`, `assets/`) to `/workspace`:
+
+```bash
 # Provision using environment-variable credentials (no clouds.yaml needed)
 docker run --rm \
   -v "$(pwd)":/workspace \
@@ -75,7 +106,13 @@ docker run --rm \
   -e GUAC_HOST="$GUAC_HOST" \
   -e GUAC_USERNAME="$GUAC_USERNAME" \
   -e GUAC_PASSWORD="$GUAC_PASSWORD" \
-  range-provisioner provision --target full --action create --json --retries 2
+  range-provisioner:latest provision --target full --action create --json --retries 2
+
+# Or mount clouds.yaml read-only instead of passing credential env vars
+docker run --rm \
+  -v "$(pwd)":/workspace \
+  -v "$(pwd)/clouds.yaml":/workspace/clouds.yaml:ro \
+  range-provisioner:latest provision --target full --action create
 
 # Idempotent deprovision
 docker run --rm \
@@ -86,7 +123,7 @@ docker run --rm \
   -e GUAC_HOST="$GUAC_HOST" \
   -e GUAC_USERNAME="$GUAC_USERNAME" \
   -e GUAC_PASSWORD="$GUAC_PASSWORD" \
-  range-provisioner provision --target full --action delete --ignore-missing --json
+  range-provisioner:latest provision --target full --action delete --ignore-missing --json
 ```
 
 ---
