@@ -284,6 +284,89 @@ class TestConnectionManagerIPs(unittest.TestCase):
         self.assertEqual(len(instances), 1)
         self.assertEqual(instances[0].parameters['hostname'], '172.16.1.10')
 
+    def test_create_updates_existing_connection_when_ip_or_parameter_changes(self):
+        mock_gconn = Mock(session)
+        mock_gconn.list_connection_groups.return_value = {}
+        mock_gconn.detail_connection_group_connections.return_value = {
+            'identifier': 'ROOT',
+            'childConnections': [
+                {
+                    'identifier': '42',
+                    'name': 'static_box',
+                    'protocol': 'rdp',
+                    'parentIdentifier': 'ROOT',
+                    'attributes': {},
+                }
+            ],
+        }
+        mock_gconn.detail_connection.return_value = {
+            'hostname': '192.168.50.10',
+            'port': '3389',
+            'read-only': '',
+        }
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={
+                'connectionTemplates': {
+                    'static_box': {
+                        'name': 'static_box',
+                        'protocol': 'rdp',
+                        'parent': 'ROOT',
+                        'parameters': {'hostname': '192.168.50.20', 'port': 3389},
+                    }
+                }
+            },
+            debug=False,
+        )
+        mgr.create(delay=0)
+        mock_gconn.manage_connection.assert_called_once_with(
+            'rdp',
+            'static_box',
+            'ROOT',
+            '42',
+            {'hostname': '192.168.50.20', 'port': '3389'},
+            {},
+        )
+
+    def test_update_ignores_empty_guacamole_parameter_defaults(self):
+        mock_gconn = Mock(session)
+        mock_gconn.list_connection_groups.return_value = {}
+        mock_gconn.detail_connection_group_connections.return_value = {
+            'identifier': 'ROOT',
+            'childConnections': [
+                {
+                    'identifier': '42',
+                    'name': 'static_box',
+                    'protocol': 'rdp',
+                    'parentIdentifier': 'ROOT',
+                    'attributes': {},
+                }
+            ],
+        }
+        mock_gconn.detail_connection.return_value = {
+            'hostname': '192.168.50.10',
+            'port': '3389',
+            'read-only': '',
+        }
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={
+                'connectionTemplates': {
+                    'static_box': {
+                        'name': 'static_box',
+                        'protocol': 'rdp',
+                        'parent': 'ROOT',
+                        'parameters': {'hostname': '192.168.50.10', 'port': 3389},
+                    }
+                }
+            },
+            debug=False,
+        )
+        mgr.update(delay=0)
+        mock_gconn.manage_connection.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

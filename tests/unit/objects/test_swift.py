@@ -9,12 +9,12 @@ from src.provision.engine import ProvisionEngine
 
 
 class TestSwiftContainer:
-    def test_init_defaults_to_private(self):
+    def test_init_defaults_to_public(self):
         conn = MagicMock()
         conn.search_containers.return_value = []
         sc = SwiftContainer(conn, name="test-container", assets_dir=None)
         assert sc.name == "test-container"
-        assert sc.access == "private"
+        assert sc.access == "public"
         assert sc.assets_dir is None
 
     def test_create_sets_private_access_and_skips_none_assets(self):
@@ -34,14 +34,14 @@ class TestSwiftContainer:
         conn = MagicMock()
         conn.search_containers.return_value = []
         conn.object_store.create_container.return_value = {"name": "test-container"}
-        conn.set_container_access.return_value = {"name": "test-container", "access": "private"}
+        conn.set_container_access.return_value = {"name": "test-container", "access": "public"}
 
         non_existent_dir = str(tmp_path / "does_not_exist")
         sc = SwiftContainer(conn, name="test-container", assets_dir=non_existent_dir)
         container = sc.create(delay=0)
 
         assert container is not None
-        conn.set_container_access.assert_called_once_with(name="test-container", access="private")
+        conn.set_container_access.assert_called_once_with(name="test-container", access="public")
 
     def test_upload_objects_when_dir_exists(self, tmp_path):
         assets_dir = tmp_path / "assets"

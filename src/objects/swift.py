@@ -23,13 +23,13 @@ class SwiftContainer:
                  name: str,
                  assets_dir: str = None,
                  debug: bool = False,
-                 access: str = "private"):
+                 access: str = "public"):
 
         self.conn = conn
         self.name = name
         self.assets_dir = assets_dir
         self.debug = debug
-        self.access = access or "private"
+        self.access = access or "public"
         self.endpoint = 'Swift'
         self.container = None
 
@@ -197,11 +197,11 @@ class SwiftContainer:
         return False
 
     def _set_access(self,
-                    access: str = "private",
+                    access: str = "public",
                     delay: float = 0) -> object | None:
         """
         Set the swift container access.
-        Can be 'public' or 'private'. Default is private.
+        Can be 'public' or 'private'. Default is public.
         """
 
         msg_format.general_msg(f"Setting container '{self.name}' to {access}...",

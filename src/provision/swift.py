@@ -52,7 +52,7 @@ def provision(conn: object,
     container_name = swift_globals.get(
         'container_name', globals_dict['organization']
     )
-    access = swift_globals.get('access', 'private')
+    access = swift_globals.get('access', 'public')
 
     container = SwiftContainer(conn,
                                container_name,

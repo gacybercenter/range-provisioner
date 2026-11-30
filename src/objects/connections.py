@@ -210,8 +210,9 @@ class Connection:
         response = self._update_connection()
 
         if response:
-            msg_format.error_msg(response,
-                                 self.endpoint)
+            msg_format.info_msg(response,
+                                self.endpoint,
+                                self.debug)
         sleep(delay)
 
         return response
@@ -369,8 +370,8 @@ class ConnectionInstance(Connection):
         """
         Gets details of a connection
         """
-        self.parameters = self.gconn.detail_connection(
-            self.identifier, 'parameters'
+        self.parameters = self._clean_empty_values(
+            self.gconn.detail_connection(self.identifier, 'parameters')
         )
         return self.parameters
 
@@ -431,8 +432,8 @@ class SharingProfile(Connection):
         """
         Gets details of a sharing profile
         """
-        self.parameters = self.gconn.detail_sharing_profile(
-            self.identifier, 'parameters'
+        self.parameters = self._clean_empty_values(
+            self.gconn.detail_sharing_profile(self.identifier, 'parameters')
         )
         return self.parameters
 
@@ -655,20 +656,14 @@ class NewConnections():
                 conn.identifier = existing_id
                 active_ids.add(existing_id)
                 old_conn = conns_by_ids.get(existing_id)
-                if prune_stale:
-                    if old_conn == conn:
-                        msg_format.general_msg(
-                            f"No changes needed for {type(conn).__name__} '{conn.name}'",
-                            self.endpoint,
-                        )
-                    else:
-                        conn.update(delay=delay)
-                else:
+                if old_conn == conn:
                     msg_format.info_msg(
-                        f"{type(conn).__name__} '{conn.name}' already exists (id={existing_id}); reusing.",
+                        f"No changes needed for {type(conn).__name__} '{conn.name}' (id={existing_id}); reusing.",
                         self.endpoint,
                         self.debug,
                     )
+                else:
+                    conn.update(delay=delay)
             else:
                 conn.create(delay=delay)
                 if conn.identifier:
