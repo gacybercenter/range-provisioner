@@ -1,8 +1,8 @@
 # YAML for storing range provisioning parameters
 globals:
   debug: True # debug mode (True) or not (False)
-  artifacts: True # artifacts (True) or not (False)
   organization: cyberrange # top-level identifier for range & guac users
+  amount: 2 # number of range stacks/systems to provision
   # template_dir: templates # directory containing templates
   provision: # master provision flag (True/False), leave blank to use per-service flags
   parameters: # shared top-level parameters (overridden by heat.parameters or guacamole.parameters)
@@ -14,7 +14,6 @@ guacamole:
   update: True # update guacamole users (True) or not (False)
   cloud: guac # name of cloud to use
   guac_file: templates/guac.yaml # name of guacamole config file
-  org_name: cyberrange # name of the guacamole organization
   pause: 0.5 # pause between each guacamole action in seconds
   parameters: # optional Guacamole-specific overrides (takes precedence over globals.parameters)
     - port: 3389
@@ -23,7 +22,6 @@ heat:
   provision: True # provision heat (True) or not (False)
   update: True # update heat (True) or not (False)
   cloud: gcr # name of cloud to use
-  amount: 2 # number of heat stacks to provision
   heat_file: templates/main.yaml # name of heat config file
   env_file: templates/env.yaml # optional Heat environment file for OpenStack build variables
   stack_name: stack # name of the heat stack. Default is organization's name

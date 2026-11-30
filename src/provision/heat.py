@@ -50,9 +50,7 @@ def provision(conn: object,
         heat_globals['stack_name'] = organization
 
     stack_name = heat_globals['stack_name']
-    amount = heat_globals['amount'] if 'amount' in heat_globals else globals_dict.get(
-        'amount', 1
-    )
+    amount = globals_dict['amount'] if globals_dict.get('amount') is not None else heat_globals.get('amount', 1)
     stack_names = generate.generate_names(amount,
                                           stack_name)
 

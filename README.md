@@ -339,7 +339,6 @@ python src/provisioner.py --action guacamole
 ```yaml
 globals:
   debug: false
-  artifacts: true
   organization: cyberrange
   amount: 2
   provision: true
@@ -352,7 +351,6 @@ guacamole:
   update: false
   cloud: guacamole
   guac_file: templates/guac.yaml
-  org_name: cyberrange
   pause: 0.1
   parameters:
     - port: 3389
@@ -361,7 +359,6 @@ heat:
   provision: true
   update: false
   cloud: openstack
-  amount: 2
   heat_file: templates/main.yaml
   env_file: templates/env.yaml
   stack_name: cyberrange
@@ -400,7 +397,7 @@ resource_registry: {}
 
 ### `templates/guac.yaml`
 
-`globals.yaml` values (`org_name` / `organization`, `amount` from `heat.amount` or `globals.amount`, and all keys under `globals.parameters`, `heat.parameters`, and `guacamole.parameters` — with `guacamole.parameters` taking highest precedence) are automatically available in `guac.yaml` as both Jinja2 variables (`{{ org_name }}`, `{{ amount }}`, `{{ username }}`) and legacy `__PLACEHOLDER__` tokens (`__ORGANIZATION_NAME__`, `__AMOUNT__`, `__USERNAME__`, `__PASSWORD__`, `__ROOTPASS__`, or any `__<KEY>__`). `groups` and `stacks` are optional, and `hostname` / `guacd-hostname` can be hardset to IP addresses:
+`globals.yaml` values (`organization`, `amount` from `globals.amount` or legacy `heat.amount`, and all keys under `globals.parameters`, `heat.parameters`, and `guacamole.parameters` — with `guacamole.parameters` taking highest precedence) are automatically available in `guac.yaml` as both Jinja2 variables (`{{ organization }}`, `{{ amount }}`, `{{ username }}`) and legacy `__PLACEHOLDER__` tokens (`__ORGANIZATION_NAME__`, `__AMOUNT__`, `__USERNAME__`, `__PASSWORD__`, `__ROOTPASS__`, or any `__<KEY>__`). `groups` and `stacks` are optional, and `hostname` / `guacd-hostname` can be hardset to IP addresses:
 
 ```yaml
 guacd:

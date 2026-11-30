@@ -257,7 +257,7 @@ class ProvisionEngine:
 
         if target in ["full", "heat"]:
             stack_name = heat_data.get("stack_name", org)
-            amount = heat_data.get("amount", globals_data.get("amount", 1))
+            amount = globals_data.get("amount") if globals_data.get("amount") is not None else heat_data.get("amount", 1)
             from src.utils.generate import generate_names
             stacks = generate_names(amount, stack_name)
             if action in ["create", "update"]:

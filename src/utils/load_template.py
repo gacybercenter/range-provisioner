@@ -39,7 +39,7 @@ def build_guac_context(globals_dict: dict | None = None,
     heat = heat_globals or {}
 
     org_name = guac.get('org_name') or g.get('organization')
-    amount = heat.get('amount') if heat.get('amount') is not None else g.get('amount')
+    amount = g.get('amount') if g.get('amount') is not None else heat.get('amount')
 
     ctx: dict = {
         'globals': g,

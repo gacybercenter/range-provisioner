@@ -1,16 +1,16 @@
 # Simple Guacamole configuration template
-# Values from globals.yaml (org_name, amount, globals.parameters, guacamole.parameters)
+# Values from globals.yaml (organization, amount, globals.parameters, guacamole.parameters)
 # are injected automatically into Jinja2 and __PLACEHOLDER__ variables.
 
 groups:
-  {{ org_name }}:
+  {{ organization }}:
     parent: ROOT
     attributes:
       max-connections: 10
 
 connectionTemplates:
-  {{ org_name }}.workstation:
-    parent: {{ org_name }}
+  {{ organization }}.workstation:
+    parent: {{ organization }}
     pattern: workstation\.(\d+)
     protocol: rdp
     parameters:
@@ -22,10 +22,10 @@ connectionTemplates:
 
 users:
   {% for idx in range(1, (amount | default(1)) + 1) %}
-  {{ org_name }}.user.{{ idx }}:
-    username: {{ org_name }}.student.{{ idx }}
+  {{ organization }}.user.{{ idx }}:
+    username: {{ organization }}.student.{{ idx }}
     password: {{ password | default('StudentPass123!') }}
     permissions:
       connectionPermissions:
-        - {{ org_name }}.workstation.{{ idx }}
+        - {{ organization }}.workstation.{{ idx }}
   {% endfor %}

@@ -317,7 +317,8 @@ def inspect_cmd(config_file):
     root_tree = Tree(f"[bold cyan]Cyber Range: {org}[/bold cyan]")
 
     # Stacks branch
-    stacks_node = root_tree.add(f"[bold yellow]OpenStack Heat ({heat_data.get('amount', 1)} stacks)[/bold yellow]")
+    stack_amount = globals_data.get('amount') if globals_data.get('amount') is not None else heat_data.get('amount', 1)
+    stacks_node = root_tree.add(f"[bold yellow]OpenStack Heat ({stack_amount} stacks)[/bold yellow]")
     stacks_node.add(f"Cloud: [cyan]{heat_data.get('cloud')}[/cyan]")
     stacks_node.add(f"Template: [cyan]{heat_data.get('heat_file')}[/cyan]")
 
@@ -399,7 +400,6 @@ def init_cmd(directory, org):
     globals_content = f"""# YAML for storing range provisioning parameters
 globals:
   debug: false
-  artifacts: true
   organization: {org}
   amount: 1
   provision: true
@@ -409,14 +409,12 @@ guacamole:
   update: false
   cloud: guacamole
   guac_file: templates/guac.yaml
-  org_name: {org}
   pause: 0.1
 
 heat:
   provision: true
   update: false
   cloud: openstack
-  amount: 1
   heat_file: templates/main.yaml
   stack_name: {org}
   stack_delay: 5

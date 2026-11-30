@@ -78,12 +78,7 @@ def provision(oconn: object,
         msg_format.general_msg(f"Skipping {endpoint} provisioning.", endpoint)
         return
 
-    if not guacamole_globals.get('org_name'):
-        organization = globals_dict.get('organization')
-        msg_format.general_msg(f"The {endpoint} var 'org_name' is unset. Using global organization '{organization}'...",
-                               endpoint)
-        guacamole_globals['org_name'] = organization
-    org_name = guacamole_globals['org_name']
+    org_name = guacamole_globals.get('org_name') or globals_dict.get('organization')
 
     if not guacamole_globals.get('pause'):
         msg_format.general_msg(f"The {endpoint} var 'pause' is unset. Using default pause of 0.5 seconds...",

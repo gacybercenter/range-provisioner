@@ -29,7 +29,7 @@ class HeatSettings(BaseModel):
     provision: bool = Field(default=True, description="Provision Heat orchestration stacks")
     update: bool = Field(default=False, description="Update existing Heat stacks")
     cloud: str = Field(default="openstack", description="OpenStack cloud identifier in clouds.yaml")
-    amount: int = Field(default=1, description="Number of Heat stacks to provision")
+    amount: Optional[int] = Field(default=None, description="Legacy fallback for globals.amount")
     heat_file: str = Field(default="templates/main.yaml", description="Path to Heat template YAML")
     env_file: Optional[str] = Field(default=None, description="Path to Heat environment YAML")
     stack_name: Optional[str] = Field(default=None, description="Base stack name")

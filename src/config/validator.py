@@ -84,7 +84,11 @@ def validate_globals(content_or_dict: Union[str, Dict[str, Any]]) -> ValidationR
         result.info["organization"] = cfg.globals.organization
         result.info["heat_cloud"] = cfg.heat.cloud if cfg.heat else None
         result.info["guac_cloud"] = cfg.guacamole.cloud if cfg.guacamole else None
-        result.info["heat_stacks_amount"] = cfg.heat.amount if cfg.heat else 1
+        result.info["heat_stacks_amount"] = (
+            cfg.globals.amount
+            if cfg.globals.amount is not None
+            else (cfg.heat.amount if cfg.heat and cfg.heat.amount is not None else 1)
+        )
     except Exception as exc:
         result.add_error(f"Globals schema validation failed: {str(exc)}")
 
