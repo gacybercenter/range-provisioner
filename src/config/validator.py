@@ -48,6 +48,12 @@ def render_jinja_string(content: str, context: Optional[Dict[str, Any]] = None) 
         env = Environment()
         template = env.from_string(content)
         rendered = template.render(context or {})
+        if context:
+            try:
+                from src.utils.load_template import _substitute_placeholders
+            except ImportError:
+                from utils.load_template import _substitute_placeholders
+            rendered = _substitute_placeholders(rendered, context)
         return True, rendered, None
     except TemplateSyntaxError as exc:
         return False, None, f"Jinja syntax error on line {exc.lineno}: {exc.message}"
@@ -238,10 +244,22 @@ def validate_range_package(globals_data: Any, heat_data: Optional[Any] = None, g
         result.info["heat"] = h_res.info
 
     if guac_data is not None:
-        guac_ctx = {
-            "organization": g_res.info.get("organization"),
-            "amount": g_res.info.get("heat_stacks_amount"),
-        }
+        parsed_globals = {}
+        if isinstance(globals_data, str):
+            ok, parsed, _ = validate_yaml_syntax(globals_data, "globals.yaml")
+            if ok and isinstance(parsed, dict):
+                parsed_globals = parsed
+        elif isinstance(globals_data, dict):
+            parsed_globals = globals_data
+        try:
+            from src.utils.load_template import build_guac_context
+        except ImportError:
+            from utils.load_template import build_guac_context
+        guac_ctx = build_guac_context(
+            parsed_globals.get("globals"),
+            parsed_globals.get("guacamole"),
+            parsed_globals.get("heat"),
+        )
         gu_res = validate_guacamole_template(guac_data, context=guac_ctx)
         result.errors.extend(gu_res.errors)
         result.warnings.extend(gu_res.warnings)
