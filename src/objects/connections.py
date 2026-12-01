@@ -685,11 +685,11 @@ class NewConnections():
     def create(self,
                delay: float = 0):
         """
-        Idempotently creates the Guacamole connections.
+        Idempotently creates, updates, and prunes Guacamole connections in managed groups.
         """
         msg_format.general_msg("Creating connections...",
                                self.endpoint)
-        self._sync_connections(prune_stale=False, delay=delay)
+        self._sync_connections(prune_stale=True, delay=delay)
         msg_format.success_msg("Created connections.",
                                self.endpoint)
 

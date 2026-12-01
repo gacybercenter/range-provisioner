@@ -434,6 +434,64 @@ class TestConnectionManagerIPs(unittest.TestCase):
         mock_gconn.delete_connection.assert_called_once_with('99')
         mock_gconn.delete_connection_group.assert_not_called()
 
+    def test_create_removes_unused_old_connections_in_group(self):
+        mock_gconn = Mock(session)
+        mock_gconn.list_connection_groups.return_value = {
+            '1994': {
+                'name': 'gravity-falls-new',
+                'parentIdentifier': 'ROOT',
+                'type': 'ORGANIZATIONAL',
+                'attributes': {},
+            }
+        }
+        mock_gconn.detail_connection_group_connections.return_value = {
+            'identifier': '1994',
+            'name': 'gravity-falls-new',
+            'parentIdentifier': 'ROOT',
+            'type': 'ORGANIZATIONAL',
+            'attributes': {},
+            'childConnections': [
+                {
+                    'identifier': '42',
+                    'name': 'gravity-falls-new.active',
+                    'protocol': 'rdp',
+                    'parentIdentifier': '1994',
+                    'attributes': {},
+                },
+                {
+                    'identifier': '99',
+                    'name': 'gravity-falls-new.unused_old',
+                    'protocol': 'rdp',
+                    'parentIdentifier': '1994',
+                    'attributes': {},
+                },
+            ],
+        }
+        mock_gconn.detail_connection.return_value = {'hostname': '192.168.50.10'}
+
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={
+                'groups': {
+                    'gravity-falls-new': {'parent': 'ROOT', 'type': 'ORGANIZATIONAL'}
+                },
+                'connectionTemplates': {
+                    'gravity-falls-new.active': {
+                        'name': 'gravity-falls-new.active',
+                        'protocol': 'rdp',
+                        'parent': 'gravity-falls-new',
+                        'parameters': {'hostname': '192.168.50.10'},
+                    }
+                },
+            },
+            debug=False,
+        )
+        mgr.create(delay=0)
+
+        mock_gconn.delete_connection.assert_called_once_with('99')
+        mock_gconn.delete_connection_group.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()
