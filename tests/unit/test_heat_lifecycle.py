@@ -129,6 +129,39 @@ class TestHeatLifecycle(unittest.TestCase):
         res = engine.run(target="guacamole", action="create")
         self.assertTrue(res.success)
 
+    def test_plan_renders_jinja_guac_template_with_amount(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            guac_path = f"{tmpdir}/guac.yaml"
+            with open(guac_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "groups:\n"
+                    "  {{ organization }}:\n"
+                    "    parent: ROOT\n"
+                    "connectionTemplates:\n"
+                    "{% for i in range(1, amount + 1) %}\n"
+                    "  {{ organization }}.kali.{{ i }}:\n"
+                    "    parent: {{ organization }}\n"
+                    "    protocol: rdp\n"
+                    "{% endfor %}\n"
+                    "users:\n"
+                    "  student:\n"
+                    "    password: secret\n"
+                )
+
+            engine = ProvisionEngine(
+                globals_config={
+                    "globals": {"organization": "gravity-falls-new", "amount": 2, "template_dir": tmpdir},
+                    "guacamole": {"guac_file": "guac.yaml"},
+                },
+                dry_run=True,
+            )
+            plan = engine.plan(target="full", action="create")
+            self.assertEqual(plan.warnings, [])
+            self.assertEqual(plan.guac_groups, ["gravity-falls-new"])
+            self.assertEqual(plan.guac_connections, ["gravity-falls-new.kali.1", "gravity-falls-new.kali.2"])
+            self.assertEqual(plan.guac_users, ["student"])
+
 
 if __name__ == '__main__':
     unittest.main()

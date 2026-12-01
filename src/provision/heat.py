@@ -54,31 +54,13 @@ def provision(conn: object,
     stack_names = generate.generate_names(amount,
                                           stack_name)
 
-    heat_data = heat_globals.get('heat_template_dict')
-    if not heat_data and heat_globals.get('heat_template_yaml'):
-        try:
-            heat_data = load_template.parse_yaml_string(heat_globals['heat_template_yaml'])
-        except Exception as e:
-            msg_format.error_msg(f"Failed parsing heat_template_yaml: {e}", endpoint)
-            return
-
-    if not heat_data:
-        if not heat_globals.get('heat_file'):
-            msg_format.error_msg(f"The {endpoint} var 'heat_file' is unset. Create and Update wont work.",
-                                 endpoint)
-            return
-        heat_file = heat_globals.get('heat_file')
-        template_dir = globals_dict.get('template_dir')
-        heat_data = load_template.load_yaml_file(heat_file,
-                                                 template_dir,
-                                                 debug)
-
-    if not heat_data:
-        msg_format.error_msg("Failed to load Heat orchestration template.", endpoint)
-        return
-
     template_dir = globals_dict.get('template_dir')
     heat_file = heat_globals.get('heat_file')
+
+    if not heat_globals.get('jinja'):
+        msg_format.general_msg(f"The {endpoint} var 'jinja' is unset. Using default False...",
+                               endpoint)
+    jinja = bool(heat_globals.get('jinja', False))
 
     env_file = heat_globals.get('env_file')
     env_data = None
@@ -102,6 +84,39 @@ def provision(conn: object,
             if isinstance(env_data, dict) and env_data.get('resource_registry'):
                 env_files_list = [resolved_env_path]
 
+    heat_ctx = (
+        load_template.build_heat_context(globals_dict, heat_globals, env_data=env_data)
+        if jinja
+        else None
+    )
+
+    heat_data = heat_globals.get('heat_template_dict')
+    if not heat_data and heat_globals.get('heat_template_yaml'):
+        try:
+            heat_data = load_template.parse_yaml_string(
+                heat_globals['heat_template_yaml'],
+                context=heat_ctx,
+                use_jinja=jinja,
+            )
+        except Exception as e:
+            msg_format.error_msg(f"Failed parsing heat_template_yaml: {e}", endpoint)
+            return
+
+    if not heat_data:
+        if not heat_file:
+            msg_format.error_msg(f"The {endpoint} var 'heat_file' is unset. Create and Update wont work.",
+                                 endpoint)
+            return
+        heat_data = load_template.load_yaml_file(heat_file,
+                                                 template_dir,
+                                                 debug,
+                                                 context=heat_ctx,
+                                                 use_jinja=jinja)
+
+    if not heat_data:
+        msg_format.error_msg("Failed to load Heat orchestration template.", endpoint)
+        return
+
     heat_params = heat_data.get('parameters', {})
     updated_heat_params = generate.update_heat_params(heat_globals,
                                                       heat_params,
@@ -110,10 +125,6 @@ def provision(conn: object,
                                                       env_data=env_data,
                                                       global_params=globals_dict.get('parameters'))
 
-    if not heat_globals.get('jinja'):
-        msg_format.general_msg(f"The {endpoint} var 'jinja' is unset. Using default False...",
-                               endpoint)
-    jinja = heat_globals.get('jinja', False)
     pause = heat_globals.get('pause', 0.1)
     rollback = bool(heat_globals.get('rollback', False))
     is_rollback = heat_globals.get('action') == 'rollback'

@@ -95,11 +95,11 @@ def validate_globals(content_or_dict: Union[str, Dict[str, Any]]) -> ValidationR
     return result
 
 
-def validate_heat_template(content_or_dict: Any) -> ValidationResult:
+def validate_heat_template(content_or_dict: Any, context: Optional[Dict[str, Any]] = None) -> ValidationResult:
     result = ValidationResult()
 
     if isinstance(content_or_dict, str):
-        is_jinja, rendered, j_err = render_jinja_string(content_or_dict)
+        is_jinja, rendered, j_err = render_jinja_string(content_or_dict, context=context)
         yaml_content = rendered if is_jinja and rendered else content_or_dict
         valid, data, err = validate_yaml_syntax(yaml_content, "Heat template")
         if not valid:
@@ -241,29 +241,43 @@ def validate_range_package(globals_data: Any, heat_data: Optional[Any] = None, g
     result.warnings.extend(g_res.warnings)
     result.info["globals"] = g_res.info
 
-    if heat_data is not None:
-        h_res = validate_heat_template(heat_data)
-        result.errors.extend(h_res.errors)
-        result.warnings.extend(h_res.warnings)
-        result.info["heat"] = h_res.info
-
-    if guac_data is not None:
-        parsed_globals = {}
+    parsed_globals: Dict[str, Any] = {}
+    if globals_data is not None:
         if isinstance(globals_data, str):
             ok, parsed, _ = validate_yaml_syntax(globals_data, "globals.yaml")
             if ok and isinstance(parsed, dict):
                 parsed_globals = parsed
         elif isinstance(globals_data, dict):
             parsed_globals = globals_data
-        try:
-            from src.utils.load_template import build_guac_context
-        except ImportError:
-            from utils.load_template import build_guac_context
-        guac_ctx = build_guac_context(
-            parsed_globals.get("globals"),
-            parsed_globals.get("guacamole"),
-            parsed_globals.get("heat"),
-        )
+
+    if heat_data is not None:
+        heat_cfg = parsed_globals.get("heat") or {}
+        heat_ctx = None
+        if heat_cfg.get("jinja"):
+            try:
+                from src.utils.load_template import build_heat_context
+            except ImportError:
+                from utils.load_template import build_heat_context
+            heat_ctx = build_heat_context(parsed_globals.get("globals"), heat_cfg)
+        h_res = validate_heat_template(heat_data, context=heat_ctx)
+        result.errors.extend(h_res.errors)
+        result.warnings.extend(h_res.warnings)
+        result.info["heat"] = h_res.info
+
+    if guac_data is not None:
+        guac_cfg = parsed_globals.get("guacamole") or {}
+        guac_jinja = True if guac_cfg.get("jinja") is None else bool(guac_cfg.get("jinja"))
+        guac_ctx = None
+        if guac_jinja:
+            try:
+                from src.utils.load_template import build_guac_context
+            except ImportError:
+                from utils.load_template import build_guac_context
+            guac_ctx = build_guac_context(
+                parsed_globals.get("globals"),
+                guac_cfg,
+                parsed_globals.get("heat"),
+            )
         gu_res = validate_guacamole_template(guac_data, context=guac_ctx)
         result.errors.extend(gu_res.errors)
         result.warnings.extend(gu_res.warnings)

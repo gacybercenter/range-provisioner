@@ -315,14 +315,26 @@ class ProvisionEngine:
                 guac_file = guac_data.get("guac_file", "templates/guac.yaml")
                 template_dir = globals_data.get("template_dir", "templates")
                 try:
-                    conn_params = load_template.load_yaml_file(guac_file, template_dir, self.debug)
+                    guac_jinja = True if guac_data.get("jinja") is None else bool(guac_data.get("jinja"))
+                    guac_ctx = (
+                        load_template.build_guac_context(globals_data, guac_data, heat_data)
+                        if guac_jinja
+                        else None
+                    )
+                    conn_params = load_template.load_yaml_file(
+                        guac_file,
+                        template_dir,
+                        self.debug,
+                        context=guac_ctx,
+                        use_jinja=guac_jinja,
+                    )
                 except Exception as exc:
                     plan.warnings.append(f"Could not parse Guacamole template for planning: {exc}")
 
             if conn_params:
-                plan.guac_groups = list(conn_params.get("groups", {}).keys())
-                plan.guac_connections = list(conn_params.get("connectionTemplates", {}).keys())
-                plan.guac_users = list(conn_params.get("users", {}).keys())
+                plan.guac_groups = list((conn_params.get("groups") or {}).keys())
+                plan.guac_connections = list((conn_params.get("connectionTemplates") or {}).keys())
+                plan.guac_users = list((conn_params.get("users") or {}).keys())
 
 
         if target in ["full", "swift"] and swift_data.get("provision", False):
@@ -434,12 +446,14 @@ class ProvisionEngine:
                 try:
                     c_params = guac_settings.get("conn_params")
                     if not c_params and guac_settings.get("guac_file"):
-                        ctx = load_template.build_guac_context(globals_settings, guac_settings, heat_settings)
+                        guac_jinja = True if guac_settings.get("jinja") is None else bool(guac_settings.get("jinja"))
+                        ctx = load_template.build_guac_context(globals_settings, guac_settings, heat_settings) if guac_jinja else None
                         c_params = load_template.load_yaml_file(
                             guac_settings["guac_file"],
                             globals_settings.get("template_dir"),
                             False,
                             context=ctx,
+                            use_jinja=guac_jinja,
                         )
                     if isinstance(c_params, dict):
                         for tkey, tval in (c_params.get("connectionTemplates") or {}).items():

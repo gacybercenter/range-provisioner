@@ -95,6 +95,42 @@ class TestTemplateLoader(unittest.TestCase):
         self.assertEqual(ctx['password'], 'guac_pass')
         self.assertEqual(ctx['org_name'], 'guac_org')
 
+    def test_build_heat_context_precedence(self):
+        ctx = load_template.build_heat_context(
+            globals_dict={
+                'organization': 'my-org',
+                'amount': 3,
+                'parameters': [
+                    {'username': 'global_user'},
+                    {'password': 'global_pass'},
+                    {'domain': 'global.local'},
+                ],
+            },
+            heat_globals={
+                'stack_name': 'custom-stack',
+                'parameters': [
+                    {'password': 'heat_pass'},
+                ],
+            },
+            env_data={
+                'parameters': {
+                    'password': 'env_pass',
+                    'domain': 'env.local',
+                }
+            },
+        )
+        self.assertEqual(ctx['organization'], 'my-org')
+        self.assertEqual(ctx['stack_name'], 'custom-stack')
+        self.assertEqual(ctx['amount'], 3)
+        self.assertEqual(ctx['username'], 'global_user')
+        self.assertEqual(ctx['domain'], 'env.local')
+        self.assertEqual(ctx['password'], 'heat_pass')
+
+    def test_guacamole_settings_jinja_defaults_true(self):
+        from src.config.models import GuacamoleSettings
+        self.assertTrue(GuacamoleSettings().jinja)
+        self.assertFalse(GuacamoleSettings(jinja=False).jinja)
+
 
 if __name__ == '__main__':
     unittest.main()

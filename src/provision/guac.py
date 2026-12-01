@@ -93,12 +93,24 @@ def provision(oconn: object,
             return
         guac_file = guacamole_globals.get('guac_file')
         template_dir = globals_dict.get('template_dir')
-        jinja_ctx = load_template.build_guac_context(
-            globals_dict,
-            guacamole_globals,
-            guacamole_globals.get('_heat'),
+        jinja_val = guacamole_globals.get('jinja')
+        jinja = True if jinja_val is None else bool(jinja_val)
+        jinja_ctx = (
+            load_template.build_guac_context(
+                globals_dict,
+                guacamole_globals,
+                guacamole_globals.get('_heat'),
+            )
+            if jinja
+            else None
         )
-        conn_params = load_template.load_yaml_file(guac_file, template_dir, debug, context=jinja_ctx)
+        conn_params = load_template.load_yaml_file(
+            guac_file,
+            template_dir,
+            debug,
+            context=jinja_ctx,
+            use_jinja=jinja,
+        )
 
     if not conn_params or not any(k in conn_params for k in ('groups', 'connectionTemplates', 'users')):
         msg_format.error_msg(f"Failed to load or generate Guacamole configuration parameters.", endpoint)

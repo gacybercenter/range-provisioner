@@ -266,10 +266,16 @@ def validate_cmd(config_file, heat_file, guac_file, json_output):
             g_parsed = load_template.load_template(config_file) or {}
         except Exception:
             pass
-        guac_ctx = load_template.build_guac_context(
-            g_parsed.get("globals"),
-            g_parsed.get("guacamole"),
-            g_parsed.get("heat"),
+        guac_section = g_parsed.get("guacamole") or {}
+        guac_jinja = True if guac_section.get("jinja") is None else bool(guac_section.get("jinja"))
+        guac_ctx = (
+            load_template.build_guac_context(
+                g_parsed.get("globals"),
+                guac_section,
+                g_parsed.get("heat"),
+            )
+            if guac_jinja
+            else None
         )
         gu_res = validate_guacamole_template(guac_content, context=guac_ctx)
         table.add_row(
@@ -326,8 +332,9 @@ def inspect_cmd(config_file):
     guac_node.add(f"Config: [cyan]{guac_file}[/cyan]")
 
     if os.path.exists(guac_file):
-        guac_ctx = load_template.build_guac_context(globals_data, guac_data, heat_data)
-        guac_params = load_template.load_yaml_file(guac_file, debug=False, context=guac_ctx) or {}
+        guac_jinja = True if guac_data.get("jinja") is None else bool(guac_data.get("jinja"))
+        guac_ctx = load_template.build_guac_context(globals_data, guac_data, heat_data) if guac_jinja else None
+        guac_params = load_template.load_yaml_file(guac_file, debug=False, context=guac_ctx, use_jinja=guac_jinja) or {}
         groups_node = guac_node.add(f"Connection Groups ({len(guac_params.get('groups', {}))})")
         for grp_name, grp_info in guac_params.get("groups", {}).items():
             groups_node.add(f"[bold]{grp_name}[/bold] (parent: {grp_info.get('parent', 'ROOT')})")

@@ -15,6 +15,7 @@ guacamole:
   cloud: guac # name of cloud to use
   guac_file: templates/guac.yaml # name of guacamole config file
   pause: 0.5 # pause between each guacamole action in seconds
+  jinja: True # use jinja (True) or not (False)
   parameters: # optional Guacamole-specific overrides (takes precedence over globals.parameters)
     - port: 3389
 

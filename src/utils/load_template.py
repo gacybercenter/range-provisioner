@@ -57,6 +57,37 @@ def build_guac_context(globals_dict: dict | None = None,
     return ctx
 
 
+def build_heat_context(globals_dict: dict | None = None,
+                       heat_globals: dict | None = None,
+                       env_data: dict | None = None) -> dict:
+    """
+    Build a Jinja2 rendering context for Heat templates from globals.yaml sections
+    and optional Heat environment parameters.
+    Parameter precedence: globals.parameters < env.parameters < heat.parameters.
+    """
+    g = globals_dict or {}
+    heat = heat_globals or {}
+
+    organization = g.get('organization')
+    stack_name = heat.get('stack_name') or organization
+    amount = g.get('amount') if g.get('amount') is not None else heat.get('amount', 1)
+
+    ctx: dict = {
+        'globals': g,
+        'heat': heat,
+        'organization': organization,
+        'stack_name': stack_name,
+        'amount': amount,
+    }
+
+    ctx.update(_extract_params_dict(g))
+    if isinstance(env_data, dict) and isinstance(env_data.get('parameters'), dict):
+        ctx.update(env_data['parameters'])
+    ctx.update(_extract_params_dict(heat))
+
+    return ctx
+
+
 def _substitute_placeholders(text: str, context: dict) -> str:
     """Replace legacy __KEY__ placeholders (e.g. __ORGANIZATION_NAME__, __AMOUNT__, __USERNAME__) from context."""
     alias_map = {
@@ -74,7 +105,8 @@ def _substitute_placeholders(text: str, context: dict) -> str:
 
 def load_template(template_name: str,
                   template_dir: str = '.',
-                  context: dict | None = None) -> dict | None:
+                  context: dict | None = None,
+                  use_jinja: bool = True) -> dict | None:
     """
     Load a template file and return a dictionary
 
@@ -82,23 +114,29 @@ def load_template(template_name: str,
         template_name (str): The path to the template file.
         template_dir (str, optional): The directory containing the template files. Defaults to '.'.
         context (dict, optional): Optional Jinja2 template context variables.
+        use_jinja (bool, optional): Whether to render the file as a Jinja2 template. Defaults to True.
 
     Returns:
         dict: A dictionary containing the template parameters.
     """
 
     try:
-        env = Environment(loader=FileSystemLoader(template_dir))
-        template = env.get_template(template_name)
-        rendered = template.render(**(context or {}))
-        if context:
-            rendered = _substitute_placeholders(rendered, context)
-        parameters = safe_load(rendered)
+        if use_jinja:
+            env = Environment(loader=FileSystemLoader(template_dir))
+            template = env.get_template(template_name)
+            rendered = template.render(**(context or {}))
+            if context:
+                rendered = _substitute_placeholders(rendered, context)
+            parameters = safe_load(rendered)
+        else:
+            file_path = os.path.join(template_dir, template_name)
+            with open(file_path, 'r', encoding='utf-8') as f:
+                parameters = safe_load(f.read())
 
     except TemplateSyntaxError as error:
         error_message = error.message
         raise ValueError(
-            f"Template {template} has a syntax error: {error_message}")
+            f"Template {template_name} has a syntax error: {error_message}")
 
     except Exception as error:
         raise error
@@ -109,7 +147,8 @@ def load_template(template_name: str,
 def load_yaml_file(file_name: str,
                    template_dir: str | None = None,
                    debug: bool = False,
-                   context: dict | None = None) -> dict | None:
+                   context: dict | None = None,
+                   use_jinja: bool = True) -> dict | None:
     """
     Load a YAML file from the specified directory.
 
@@ -154,7 +193,8 @@ def load_yaml_file(file_name: str,
                            endpoint)
     yaml_dict = load_template(file_name,
                               template_dir,
-                              context=context)
+                              context=context,
+                              use_jinja=use_jinja)
 
     if yaml_dict:
         msg_format.success_msg(f"'{yaml_file_path}' loaded.",
@@ -169,14 +209,18 @@ def load_yaml_file(file_name: str,
     return yaml_dict
 
 
-def parse_yaml_string(yaml_string: str, context: dict | None = None) -> dict:
+def parse_yaml_string(yaml_string: str,
+                      context: dict | None = None,
+                      use_jinja: bool = True) -> dict:
     """
     Parse a YAML/Jinja string directly without touching disk.
     """
     try:
-        env = Environment()
-        template = env.from_string(yaml_string)
-        rendered = template.render(context or {})
-        return safe_load(rendered) or {}
+        if use_jinja:
+            env = Environment()
+            template = env.from_string(yaml_string)
+            rendered = template.render(context or {})
+            return safe_load(rendered) or {}
+        return safe_load(yaml_string) or {}
     except Exception as error:
         raise ValueError(f"Error parsing YAML string: {error}")

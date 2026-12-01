@@ -23,6 +23,7 @@ class GuacamoleSettings(BaseModel):
     org_name: Optional[str] = Field(default=None, description="Guacamole organization name")
     pause: float = Field(default=0.0, description="Pause between Guacamole actions in seconds")
     timeout: Optional[float] = Field(default=None, gt=0, description="Guacamole API request timeout in seconds")
+    jinja: bool = Field(default=True, description="Render Guacamole template using Jinja2")
     parameters: Optional[List[Dict[str, Any]]] = Field(default=None, description="Overrides for Guacamole template parameters")
 
 
