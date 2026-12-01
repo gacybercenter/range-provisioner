@@ -352,6 +352,7 @@ guacamole:
   cloud: guacamole
   guac_file: templates/guac.yaml
   pause: 0.1
+  jinja: true
   parameters:
     - port: 3389
 
