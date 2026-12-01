@@ -367,6 +367,73 @@ class TestConnectionManagerIPs(unittest.TestCase):
         mgr.update(delay=0)
         mock_gconn.manage_connection.assert_not_called()
 
+    def test_update_removes_unused_old_connections_in_group(self):
+        mock_gconn = Mock(session)
+        mock_gconn.list_connection_groups.return_value = {
+            '1991': {
+                'name': 'gravity-falls-new',
+                'parentIdentifier': 'ROOT',
+                'type': 'ORGANIZATIONAL',
+                'attributes': {},
+            }
+        }
+        mock_gconn.detail_connection_group_connections.return_value = {
+            'identifier': '1991',
+            'name': 'gravity-falls-new',
+            'parentIdentifier': 'ROOT',
+            'type': 'ORGANIZATIONAL',
+            'attributes': {},
+            'childConnections': [
+                {
+                    'identifier': '42',
+                    'name': 'gravity-falls-new.active',
+                    'protocol': 'rdp',
+                    'parentIdentifier': '1991',
+                    'attributes': {},
+                },
+                {
+                    'identifier': '99',
+                    'name': 'gravity-falls-new.unused_old',
+                    'protocol': 'rdp',
+                    'parentIdentifier': '1991',
+                    'attributes': {},
+                    'sharingProfiles': [
+                        {
+                            'identifier': '990',
+                            'name': 'gravity-falls-new.unused_old.share',
+                            'primaryConnectionIdentifier': '99',
+                        }
+                    ],
+                },
+            ],
+        }
+        mock_gconn.detail_connection.return_value = {'hostname': '192.168.50.10'}
+        mock_gconn.detail_sharing_profile.return_value = {'read-only': 'true'}
+
+        mgr = NewConnections(
+            gconn=mock_gconn,
+            oconn=None,
+            conn_data={
+                'groups': {
+                    'gravity-falls-new': {'parent': 'ROOT', 'type': 'ORGANIZATIONAL'}
+                },
+                'connectionTemplates': {
+                    'gravity-falls-new.active': {
+                        'name': 'gravity-falls-new.active',
+                        'protocol': 'rdp',
+                        'parent': 'gravity-falls-new',
+                        'parameters': {'hostname': '192.168.50.10'},
+                    }
+                },
+            },
+            debug=False,
+        )
+        mgr.update(delay=0)
+
+        mock_gconn.delete_sharing_profile.assert_called_once_with('990')
+        mock_gconn.delete_connection.assert_called_once_with('99')
+        mock_gconn.delete_connection_group.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

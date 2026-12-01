@@ -723,21 +723,22 @@ class NewConnections():
         new_groups = self.conn_data.get('groups') or self.conn_data.get('stacks')
         if new_groups:
             conn_groups = self.gconn.list_connection_groups()
-            for identifier, group in conn_groups.items():
-                if group['name'] in new_groups and group['parentIdentifier'] == 'ROOT':
-                    parent_group = ConnectionGroup(self.gconn,
-                                                   group['name'],
-                                                   'ROOT',
-                                                   group['type'],
-                                                   group.get('attributes'),
-                                                   identifier,
-                                                   debug=self.debug)
-                    current_conns = CurrentConnections(self.gconn,
+            if isinstance(conn_groups, dict):
+                for identifier, group in conn_groups.items():
+                    if group['name'] in new_groups and group['parentIdentifier'] == 'ROOT':
+                        parent_group = ConnectionGroup(self.gconn,
+                                                       group['name'],
+                                                       'ROOT',
+                                                       group['type'],
+                                                       group.get('attributes'),
                                                        identifier,
-                                                       None,
-                                                       debug=self.debug).connections
-                    self.current_connections.update(current_conns)
-                    self.parent_groups.add(parent_group)
+                                                       debug=self.debug)
+                        current_conns = CurrentConnections(self.gconn,
+                                                           identifier,
+                                                           None,
+                                                           debug=self.debug).connections
+                        self.current_connections.update(current_conns)
+                        self.parent_groups.add(parent_group)
 
         # Also inspect ROOT-level connections for templates targeting ROOT
         root_templates = [
