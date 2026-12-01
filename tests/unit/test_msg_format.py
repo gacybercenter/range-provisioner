@@ -76,7 +76,7 @@ class TestMessagingFunctions(unittest.TestCase):
 
         self.assertIn(Fore.BLUE, output)
         self.assertIn(test_endpoint, output)
-        self.assertIn("[INFO]", output)
+        self.assertIn("[DEBUG]", output)
         self.assertIn(Fore.RESET, output)
         self.assertIn(test_message, output)
 

@@ -261,6 +261,12 @@ class User:
                 if not permission:
                     continue
 
+                action_verb = "Adding" if operation == "add" else "Removing"
+                msg_format.general_msg(
+                    f"{action_verb} {connection_type} permissions {permission} for user '{self.username}'...",
+                    self.endpoint,
+                )
+
                 if connection_type in ['group', 'connection', 'sharing profile']:
                     result = self.gconn.update_connection_permissions(self.username,
                                                                       permission,

@@ -36,7 +36,7 @@ def info_msg(text: str | list | dict,
     if endpoint:
         endpoint = endpoint.ljust(12)
 
-    print(Fore.BLUE + endpoint + "[INFO]".ljust(12) + Fore.RESET, end='')
+    print(Fore.BLUE + endpoint + "[DEBUG]".ljust(12) + Fore.RESET, end='')
     print(text)
     dispatcher.dispatch("DEBUG", str(text), endpoint=endpoint_name)
 
