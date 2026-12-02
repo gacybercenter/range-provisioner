@@ -107,7 +107,6 @@ def plan_cmd(target, action, config_file, clouds, dry_run, json_output):
     table.add_row("Guacamole Groups", str(len(plan.guac_groups)) or "-")
     table.add_row("Guacamole Connections", str(len(plan.guac_connections)) or "-")
     table.add_row("Guacamole Users", str(len(plan.guac_users)) or "-")
-    table.add_row("Swift Containers", ", ".join(plan.containers_to_create) or "-")
     console.print(table)
     for w in plan.warnings:
         console.print(f"[yellow]Warning: {w}[/yellow]")
