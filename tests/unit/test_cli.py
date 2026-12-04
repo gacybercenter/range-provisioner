@@ -68,6 +68,40 @@ class TestCLI(unittest.TestCase):
         self.assertTrue(data["success"])
         self.assertEqual(data["action"], "rollback")
 
+    def test_cli_test_connection_with_config(self):
+        import tempfile
+        from unittest.mock import MagicMock, patch
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cfg_path = f"{tmpdir}/globals.yaml"
+            clouds_path = f"{tmpdir}/clouds.yaml"
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "heat:\n"
+                    "  cloud: my-os\n"
+                    "  provision: true\n"
+                    "guacamole:\n"
+                    "  cloud: my-guac\n"
+                    "  provision: true\n"
+                )
+            with open(clouds_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "clouds:\n"
+                    "  my-os:\n"
+                    "    auth:\n"
+                    "      auth_url: https://os.example.com:5000/v3\n"
+                    "  my-guac:\n"
+                    "    host: https://guac.example.com\n"
+                    "    data_source: mysql\n"
+                    "    username: admin\n"
+                    "    password: secret\n"
+                )
+            with patch("src.utils.connections.openstack_connection", return_value=MagicMock()) as mock_os, \
+                 patch("src.utils.connections.guacamole_connection", return_value=MagicMock()) as mock_guac:
+                result = self.runner.invoke(cli, ["test-connection", "--config", cfg_path, "--clouds", clouds_path])
+                self.assertEqual(result.exit_code, 0, msg=result.output)
+                mock_os.assert_called_once()
+                mock_guac.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

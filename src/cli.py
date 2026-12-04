@@ -311,7 +311,7 @@ def inspect_cmd(config_file):
         console.print(f"[red]Error: '{config_file}' not found![/red]")
         sys.exit(1)
 
-    g_dict = load_template.load_template(config_file) or {}
+    g_dict = load_template.load_template(os.path.basename(config_file), os.path.dirname(config_file) or ".") or {}
     globals_data = g_dict.get("globals", {})
     heat_data = g_dict.get("heat", {})
     guac_data = g_dict.get("guacamole", {})
@@ -360,7 +360,7 @@ def export_users_cmd(config_file, output):
 
 
 def _export_users_from_config(config_file: str, output_path: str) -> None:
-    g_dict = load_template.load_template(config_file) or {}
+    g_dict = load_template.load_template(os.path.basename(config_file), os.path.dirname(config_file) or ".") or {}
     guac_data = g_dict.get("guacamole", {})
     guac_file = guac_data.get("guac_file", "templates/guac.yaml")
 
@@ -513,17 +513,8 @@ outputs:
     console.print("  - assets/")
 
 
-@cli.command("test-connection")
-@click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml.")
-@click.option("--cloud", "-c", default="openstack", help="Cloud name to test.")
-@click.option("--type", "-t", "conn_type", type=click.Choice(["openstack", "guacamole"]), default="openstack", help="Connection type.")
-def test_connection_cmd(clouds, cloud, conn_type):
-    """Test connection credentials to OpenStack or Guacamole."""
-    try:
-        from src.utils import connections as conn_utils
-    except ImportError:
-        from utils import connections as conn_utils
-
+def _test_single_connection(conn_utils, clouds: str, cloud: str, conn_type: str, timeout: float | None = None) -> None:
+    """Test a single OpenStack or Guacamole connection and exit non-zero on failure."""
     use_env_auth = (
         (conn_type == "openstack" and bool(os.environ.get("OS_TOKEN")))
         or (conn_type == "guacamole" and conn_utils.has_guacamole_env_config())
@@ -531,7 +522,7 @@ def test_connection_cmd(clouds, cloud, conn_type):
     cloud_config = {}
 
     if os.path.exists(clouds):
-        clouds_dict = load_template.load_template(clouds) or {}
+        clouds_dict = load_template.load_template(os.path.basename(clouds), os.path.dirname(clouds) or ".") or {}
         cloud_config = clouds_dict.get("clouds", {}).get(cloud, {})
         if not cloud_config and not use_env_auth:
             console.print(f"[red]Error: Cloud '{cloud}' not found in '{clouds}'![/red]")
@@ -543,19 +534,61 @@ def test_connection_cmd(clouds, cloud, conn_type):
     console.print(f"[bold cyan]Connecting to {conn_type} cloud '{cloud}'...[/bold cyan]")
 
     if conn_type == "openstack":
-        conn = conn_utils.openstack_connection(cloud, cloud_config, debug=True)
+        conn = conn_utils.openstack_connection(cloud, cloud_config, debug=True, timeout=timeout)
         if conn:
             console.print("[bold green][SUCCESS] Successfully connected to OpenStack![/bold green]")
         else:
             console.print("[bold red][FAILED] Failed to connect to OpenStack[/bold red]")
             sys.exit(1)
     else:
-        conn = conn_utils.guacamole_connection(cloud, cloud_config, debug=True)
+        kwargs = {"timeout": timeout} if timeout is not None else {}
+        conn = conn_utils.guacamole_connection(cloud, cloud_config, debug=True, **kwargs)
         if conn:
             console.print("[bold green][SUCCESS] Successfully connected to Guacamole![/bold green]")
         else:
             console.print("[bold red][FAILED] Failed to connect to Guacamole[/bold red]")
             sys.exit(1)
+
+
+@cli.command("test-connection")
+@click.option("--clouds", default="clouds.yaml", help="Path to clouds.yaml.")
+@click.option("--cloud", "-c", default="openstack", help="Cloud name to test.")
+@click.option("--type", "-t", "conn_type", type=click.Choice(["openstack", "guacamole"]), default="openstack", help="Connection type.")
+@click.option("--config", "config_file", default=None, help="Path to globals.yaml to test configured OpenStack and Guacamole clouds.")
+def test_connection_cmd(clouds, cloud, conn_type, config_file):
+    """Test connection credentials to OpenStack or Guacamole."""
+    try:
+        from src.utils import connections as conn_utils
+    except ImportError:
+        from utils import connections as conn_utils
+
+    if not config_file:
+        _test_single_connection(conn_utils, clouds, cloud, conn_type)
+        return
+
+    if not os.path.exists(config_file):
+        console.print(f"[red]Error: Config file '{config_file}' not found![/red]")
+        sys.exit(3)
+
+    g_dict = load_template.load_template(os.path.basename(config_file), os.path.dirname(config_file) or ".") or {}
+    targets: list[tuple[str, str, float | None]] = []
+
+    heat_cfg = g_dict.get("heat") or {}
+    swift_cfg = g_dict.get("swift") or {}
+    guac_cfg = g_dict.get("guacamole") or {}
+
+    os_cloud = heat_cfg.get("cloud") or swift_cfg.get("cloud")
+    if os_cloud and (heat_cfg.get("provision", True) or swift_cfg.get("provision", False)):
+        targets.append(("openstack", os_cloud, heat_cfg.get("timeout")))
+    if guac_cfg.get("cloud") and guac_cfg.get("provision", True):
+        targets.append(("guacamole", guac_cfg["cloud"], guac_cfg.get("timeout")))
+
+    if not targets:
+        _test_single_connection(conn_utils, clouds, cloud, conn_type)
+        return
+
+    for t_type, t_cloud, t_timeout in targets:
+        _test_single_connection(conn_utils, clouds, t_cloud, t_type, timeout=t_timeout)
 
 
 @cli.command("serve")
