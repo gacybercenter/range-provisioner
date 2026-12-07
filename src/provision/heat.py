@@ -70,11 +70,7 @@ def provision(conn: object,
         if os.path.exists(default_env_path):
             env_file = default_env_path
     if env_file:
-        resolved_env_path = (
-            os.path.join(template_dir, env_file)
-            if template_dir and not os.path.exists(env_file) and os.path.exists(os.path.join(template_dir, env_file))
-            else env_file
-        )
+        resolved_env_path, _, _, _ = load_template.resolve_template_path(env_file, template_dir)
         if os.path.exists(resolved_env_path):
             env_data = load_template.load_yaml_file(
                 os.path.basename(resolved_env_path),
@@ -169,11 +165,11 @@ def provision(conn: object,
                                            endpoint)
                     sleep(pause)
 
-    resolved_heat_file = heat_file
-    if heat_file and not os.path.exists(heat_file) and template_dir:
-        candidate_heat = os.path.join(template_dir, heat_file)
-        if os.path.exists(candidate_heat):
-            resolved_heat_file = candidate_heat
+    resolved_heat_file = (
+        load_template.resolve_template_path(heat_file, template_dir)[0]
+        if heat_file
+        else heat_file
+    )
 
     if jinja:
         msg_format.general_msg(f"Using Jinja for {endpoint} template.",

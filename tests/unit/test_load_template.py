@@ -131,6 +131,50 @@ class TestTemplateLoader(unittest.TestCase):
         self.assertTrue(GuacamoleSettings().jinja)
         self.assertFalse(GuacamoleSettings(jinja=False).jinja)
 
+    def test_load_yaml_file_resolves_project_root_and_template_dir_includes(self):
+        import os
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tpl_dir = os.path.join(tmpdir, "templates")
+            sub_dir = os.path.join(tpl_dir, "seconion")
+            nested_dir = os.path.join(tpl_dir, "nested")
+            os.makedirs(sub_dir)
+            os.makedirs(nested_dir)
+
+            with open(os.path.join(sub_dir, "managersearch.yaml"), "w", encoding="utf-8") as f:
+                f.write("  managersearch:\n    type: OS::Nova::Server\n")
+
+            with open(os.path.join(tpl_dir, "main.yaml"), "w", encoding="utf-8") as f:
+                f.write(
+                    "heat_template_version: 2018-03-02\n"
+                    "resources:\n"
+                    "{% include 'templates/seconion/managersearch.yaml' %}\n"
+                )
+
+            with open(os.path.join(nested_dir, "child.yaml"), "w", encoding="utf-8") as f:
+                f.write(
+                    "heat_template_version: 2018-03-02\n"
+                    "resources:\n"
+                    "{% include 'seconion/managersearch.yaml' %}\n"
+                )
+
+            # Absolute template_dir + root-relative heat_file outside CWD
+            loaded_abs = load_template.load_yaml_file("templates/main.yaml", tpl_dir)
+            self.assertIn("managersearch", loaded_abs["resources"])
+
+            # Relative template_dir + root-relative heat_file from CWD
+            orig_cwd = os.getcwd()
+            try:
+                os.chdir(tmpdir)
+                loaded_rel = load_template.load_yaml_file("templates/main.yaml", "templates")
+                self.assertIn("managersearch", loaded_rel["resources"])
+
+                loaded_nested = load_template.load_yaml_file("templates/nested/child.yaml", "templates")
+                self.assertIn("managersearch", loaded_nested["resources"])
+            finally:
+                os.chdir(orig_cwd)
+
 
 if __name__ == '__main__':
     unittest.main()

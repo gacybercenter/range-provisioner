@@ -205,6 +205,45 @@ class TestHeatLifecycle(unittest.TestCase):
             self.assertEqual(os.path.dirname(captured_paths[0]), tpl_dir)
             self.assertFalse(os.path.exists(captured_paths[0]))
 
+    def test_heat_jinja_include_relative_to_project_root(self):
+        import os
+        import tempfile
+        from src.provision import heat as heat_prov
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tpl_dir = os.path.join(tmpdir, "templates")
+            os.makedirs(os.path.join(tpl_dir, "seconion"))
+            with open(os.path.join(tpl_dir, "seconion", "managersearch.yaml"), "w", encoding="utf-8") as f:
+                f.write("  managersearch:\n    type: OS::Nova::Server\n")
+
+            with open(os.path.join(tpl_dir, "main.yaml"), "w", encoding="utf-8") as f:
+                f.write(
+                    "heat_template_version: 2018-03-02\n"
+                    "resources:\n"
+                    "{% include 'templates/seconion/managersearch.yaml' %}\n"
+                )
+
+            rendered_templates = []
+            mock_oconn = MagicMock()
+            mock_oconn.get_stack.return_value = None
+
+            def fake_create_stack(**kwargs):
+                with open(kwargs["template_file"], "r", encoding="utf-8") as tf:
+                    rendered_templates.append(tf.read())
+                return MagicMock()
+
+            mock_oconn.create_stack.side_effect = fake_create_stack
+
+            heat_prov.provision(
+                mock_oconn,
+                {"organization": "test-org", "template_dir": tpl_dir},
+                {"provision": True, "heat_file": "templates/main.yaml", "jinja": True, "pause": 0},
+                debug=False,
+            )
+
+            mock_oconn.create_stack.assert_called_once()
+            self.assertIn("managersearch", rendered_templates[0])
+
 
 if __name__ == '__main__':
     unittest.main()
