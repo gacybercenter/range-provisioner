@@ -169,24 +169,37 @@ def provision(conn: object,
                                            endpoint)
                     sleep(pause)
 
+    resolved_heat_file = heat_file
+    if heat_file and not os.path.exists(heat_file) and template_dir:
+        candidate_heat = os.path.join(template_dir, heat_file)
+        if os.path.exists(candidate_heat):
+            resolved_heat_file = candidate_heat
+
     if jinja:
         msg_format.general_msg(f"Using Jinja for {endpoint} template.",
                                endpoint)
-        with NamedTemporaryFile('w', delete=False, suffix='.yaml') as temp_file:
+        heat_dir = (
+            (os.path.dirname(resolved_heat_file) or None)
+            if resolved_heat_file
+            else None
+        ) or (template_dir if template_dir and os.path.isdir(template_dir) else '.')
+        with NamedTemporaryFile('w', delete=False, suffix='.yaml', dir=heat_dir) as temp_file:
             dump(heat_data, temp_file)
             temp_file.flush()
             temp_heat_file = os.path.relpath(temp_file.name)
             msg_format.info_msg(f"Created temporary Jinja file '{temp_file.name}'.",
                                 endpoint,
                                 debug)
+        try:
             _dispatch_stacks(temp_heat_file)
-
-        os.remove(temp_file.name)
-        msg_format.info_msg(f"Deleted temporary Jinja file '{temp_file.name}'.",
-                            endpoint,
-                            debug)
+        finally:
+            if os.path.exists(temp_file.name):
+                os.remove(temp_file.name)
+            msg_format.info_msg(f"Deleted temporary Jinja file '{temp_file.name}'.",
+                                endpoint,
+                                debug)
     else:
-        _dispatch_stacks(heat_file)
+        _dispatch_stacks(resolved_heat_file)
 
     msg_format.success_msg(f"{endpoint} provisioning complete.",
                            endpoint)

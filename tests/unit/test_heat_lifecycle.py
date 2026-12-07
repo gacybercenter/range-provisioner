@@ -162,6 +162,49 @@ class TestHeatLifecycle(unittest.TestCase):
             self.assertEqual(plan.guac_connections, ["gravity-falls-new.kali.1", "gravity-falls-new.kali.2"])
             self.assertEqual(plan.guac_users, ["student"])
 
+    def test_heat_jinja_temp_file_created_in_template_dir(self):
+        import os
+        import tempfile
+        from src.provision import heat as heat_prov
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tpl_dir = os.path.join(tmpdir, "templates")
+            os.makedirs(os.path.join(tpl_dir, "scripts"))
+            heat_path = os.path.join(tpl_dir, "main.yaml")
+            with open(heat_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "heat_template_version: 2018-03-02\n"
+                    "parameters:\n"
+                    "  container_name:\n"
+                    "    type: string\n"
+                    "resources:\n"
+                    "  win:\n"
+                    "    type: OS::Nova::Server\n"
+                    "    properties:\n"
+                    "      user_data: {get_file: scripts/windows.ps1}\n"
+                )
+
+            captured_paths = []
+            mock_oconn = MagicMock()
+            mock_oconn.get_stack.return_value = None
+
+            def fake_create_stack(**kwargs):
+                captured_paths.append(os.path.abspath(kwargs["template_file"]))
+                return MagicMock()
+
+            mock_oconn.create_stack.side_effect = fake_create_stack
+
+            heat_prov.provision(
+                mock_oconn,
+                {"organization": "mocksoc-camellia", "template_dir": tpl_dir},
+                {"provision": True, "heat_file": "main.yaml", "jinja": True, "pause": 0},
+                debug=False,
+            )
+
+            self.assertEqual(len(captured_paths), 1)
+            self.assertEqual(os.path.dirname(captured_paths[0]), tpl_dir)
+            self.assertFalse(os.path.exists(captured_paths[0]))
+
 
 if __name__ == '__main__':
     unittest.main()
