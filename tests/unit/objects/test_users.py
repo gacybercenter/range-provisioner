@@ -191,6 +191,167 @@ class TestNewUsersCreatePermissions(unittest.TestCase):
             'alice', ['11183'], 'add', 'connection'
         )
 
+    def test_create_discovers_ldap_user_and_maps_permissions_without_create_user(self):
+        from src.utils.guacamole import GuacamoleAPIError
+
+        mock_gconn = MagicMock()
+        mock_gconn.data_source = 'postgresql'
+        mock_gconn.available_data_sources = ['postgresql', 'ldap']
+
+        def fake_list_users(data_source=None):
+            if data_source == 'ldap':
+                return {
+                    'jdoe': {
+                        'username': 'jdoe',
+                        'attributes': {'guac-full-name': 'Jane Doe'},
+                    }
+                }
+            # Primary data source has a user lacking 'guac-organization'
+            return {
+                'guacadmin': {
+                    'username': 'guacadmin',
+                    'attributes': {},
+                }
+            }
+
+        mock_gconn.list_users.side_effect = fake_list_users
+        mock_gconn.detail_user_permissions.side_effect = GuacamoleAPIError(
+            "Not Found", status_code=404
+        )
+
+        group = MagicMock(spec=ConnectionGroup)
+        group.identifier = '10'
+        group.name = 'cyberrange'
+        group.parent_identifier = 'ROOT'
+
+        conn = MagicMock(spec=ConnectionInstance)
+        conn.identifier = '20'
+        conn.name = 'cyberrange.workstation.1'
+        conn.parent_identifier = '10'
+
+        guac_data = {
+            'users': {
+                'jdoe': {
+                    'username': 'jdoe',
+                    'permissions': {
+                        'connectionPermissions': ['workstation\\.1'],
+                    },
+                }
+            }
+        }
+
+        new_users = NewUsers(
+            mock_gconn,
+            guac_data,
+            organization='cyberrange',
+            connections=[group, conn],
+        )
+        new_users.create()
+
+        mock_gconn.create_user.assert_not_called()
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'jdoe', ['10'], 'add', 'group'
+        )
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'jdoe', ['20'], 'add', 'connection'
+        )
+
+    def test_update_maps_ldap_user_without_modifying_or_deleting_user(self):
+        mock_gconn = MagicMock()
+        mock_gconn.data_source = 'postgresql'
+        mock_gconn.available_data_sources = ['postgresql', 'ldap']
+        mock_gconn.list_users.side_effect = lambda data_source=None: (
+            {'jdoe': {'username': 'jdoe', 'attributes': {}}}
+            if data_source == 'ldap'
+            else {}
+        )
+        mock_gconn.detail_user_permissions.return_value = {
+            'connectionPermissions': {'999': ['READ']},
+            'connectionGroupPermissions': {},
+            'sharingProfilePermissions': {},
+            'userGroupPermissions': {},
+            'systemPermissions': [],
+        }
+
+        group = MagicMock(spec=ConnectionGroup)
+        group.identifier = '10'
+        group.name = 'cyberrange'
+        group.parent_identifier = 'ROOT'
+
+        conn = MagicMock(spec=ConnectionInstance)
+        conn.identifier = '20'
+        conn.name = 'cyberrange.workstation.1'
+        conn.parent_identifier = '10'
+
+        guac_data = {
+            'users': {
+                'jdoe': {
+                    'username': 'jdoe',
+                    'permissions': {'connectionPermissions': ['workstation\\.1']},
+                }
+            }
+        }
+
+        new_users = NewUsers(
+            mock_gconn,
+            guac_data,
+            organization='cyberrange',
+            connections=[group, conn],
+        )
+        new_users.update()
+
+        mock_gconn.create_user.assert_not_called()
+        mock_gconn.update_user.assert_not_called()
+        mock_gconn.delete_user.assert_not_called()
+        mock_gconn.update_connection_permissions.assert_any_call('jdoe', ['10'], 'add', 'group')
+        mock_gconn.update_connection_permissions.assert_any_call('jdoe', ['20'], 'add', 'connection')
+
+    def test_create_and_update_fallback_on_403_permission_denied(self):
+        from src.utils.guacamole import GuacamoleAPIError
+
+        mock_gconn = MagicMock()
+        mock_gconn.create_user.side_effect = GuacamoleAPIError(
+            "Permission denied.", status_code=403
+        )
+        mock_gconn.update_user.side_effect = GuacamoleAPIError(
+            "Permission denied.", status_code=403
+        )
+        mock_gconn.detail_user_permissions.return_value = {
+            'connectionPermissions': {'999': ['READ']},
+            'connectionGroupPermissions': {},
+            'sharingProfilePermissions': {},
+            'userGroupPermissions': {},
+            'systemPermissions': [],
+        }
+
+        user = User(
+            gconn=mock_gconn,
+            username='ldapuser',
+            password='unused',
+            permissions={
+                'connectionGroupPermissions': ['10'],
+                'connectionPermissions': ['20'],
+            },
+        )
+        res = user.create(delay=0)
+        self.assertIsNone(res)
+        self.assertEqual(user.password, '*')
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'ldapuser', ['10'], 'add', 'group'
+        )
+        mock_gconn.update_connection_permissions.assert_any_call(
+            'ldapuser', ['20'], 'add', 'connection'
+        )
+        # Ensure existing unrelated permission '999' was not removed
+        for call_args in mock_gconn.update_connection_permissions.call_args_list:
+            self.assertNotEqual(call_args[0][2], 'remove')
+
+        mock_gconn.update_connection_permissions.reset_mock()
+        user.update(old_perms={'connectionGroupPermissions': ['10'], 'connectionPermissions': []}, delay=0)
+        mock_gconn.update_connection_permissions.assert_called_once_with(
+            'ldapuser', ['20'], 'add', 'connection'
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -326,6 +326,7 @@ class GuacamoleSession:
         self.username = username
         self.password = password
         self.data_source = data_source
+        self.available_data_sources: list[str] = []
         self.timeout = timeout
         self.verify = verify
         self.session_url = f"{self.host}/api/session/data/{self.data_source}"
@@ -431,6 +432,9 @@ class GuacamoleSession:
             _retry_auth=False,
         )
         if isinstance(payload, dict) and "authToken" in payload:
+            sources = payload.get("availableDataSources")
+            if isinstance(sources, list):
+                self.available_data_sources = [str(s) for s in sources if s]
             return payload["authToken"]
         raise GuacamoleAPIError(
             f"Guacamole authentication response missing 'authToken': {payload}",
@@ -482,14 +486,20 @@ class GuacamoleSession:
     # Users
     # ------------------------------------------------------------------
 
-    def list_users(self) -> Any:
-        return self._request("GET", f"{self.session_url}/users")
+    def _data_url(self, data_source: str | None = None) -> str:
+        """Return the base session data URL for ``data_source`` (defaults to primary)."""
+        if data_source and data_source != self.data_source:
+            return f"{self.host}/api/session/data/{data_source}"
+        return self.session_url
 
-    def detail_user(self, username: str) -> Any:
-        return self._request("GET", f"{self.session_url}/users/{username}")
+    def list_users(self, data_source: str | None = None) -> Any:
+        return self._request("GET", f"{self._data_url(data_source)}/users")
 
-    def detail_user_permissions(self, username: str) -> Any:
-        return self._request("GET", f"{self.session_url}/users/{username}/permissions")
+    def detail_user(self, username: str, data_source: str | None = None) -> Any:
+        return self._request("GET", f"{self._data_url(data_source)}/users/{username}")
+
+    def detail_user_permissions(self, username: str, data_source: str | None = None) -> Any:
+        return self._request("GET", f"{self._data_url(data_source)}/users/{username}/permissions")
 
     def detail_user_effective_permissions(self, username: str) -> Any:
         return self._request("GET", f"{self.session_url}/users/{username}/effectivePermissions")

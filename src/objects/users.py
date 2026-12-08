@@ -11,6 +11,19 @@ from objects.connections import ConnectionGroup, ConnectionInstance, SharingProf
 from utils import guacamole, msg_format, parse
 
 
+def _fetch_user_permissions(gconn: Any, username: str) -> dict:
+    """Fetch existing Guacamole permissions for ``username``, returning ``{}`` if unavailable."""
+    try:
+        raw_perms = gconn.detail_user_permissions(username)
+    except Exception as exc:
+        if getattr(exc, 'status_code', None) in (403, 404):
+            return {}
+        raise
+    if isinstance(raw_perms, dict):
+        return parse.clean_dict(raw_perms)
+    return {}
+
+
 class User:
     """
     User
@@ -123,22 +136,40 @@ class User:
     def create(self,
                delay: float = 0):
         """
-        Creates a connection group
+        Creates a user and assigns permissions.
+
+        If user creation is denied with HTTP 403 (e.g. read-only/LDAP directory
+        or missing CREATE_USER permission), falls back to mapping permissions
+        onto the existing user.
         """
-
-        result = self.gconn.create_user(self.username,
-                                        self.password,
-                                        self.attributes)
-        msg_format.info_msg(result,
-                            self.endpoint,
-                            self.debug)
-        sleep(delay)
-        self.manage_permissions(delay=delay)
-        msg_format.general_msg(f"Created {self.username}",
-                               self.endpoint)
-        sleep(delay)
-
-        return result
+        try:
+            result = self.gconn.create_user(self.username,
+                                            self.password,
+                                            self.attributes)
+            msg_format.info_msg(result,
+                                self.endpoint,
+                                self.debug)
+            sleep(delay)
+            self.manage_permissions(delay=delay)
+            msg_format.general_msg(f"Created {self.username}",
+                                   self.endpoint)
+            sleep(delay)
+            return result
+        except Exception as exc:
+            if getattr(exc, 'status_code', None) != 403:
+                raise
+            msg_format.warning_msg(
+                f"Cannot create Guacamole user '{self.username}' (HTTP 403 permission denied); "
+                "mapping permissions to existing user instead.",
+                self.endpoint,
+            )
+            self.password = '*'
+            old_perms = _fetch_user_permissions(self.gconn, self.username)
+            self.manage_permissions(old_perms, delay=delay, additive_only=True)
+            msg_format.general_msg(f"Mapped permissions for {self.username}",
+                                   self.endpoint)
+            sleep(delay)
+            return None
 
     def delete(self,
                delay: float = 0):
@@ -160,16 +191,26 @@ class User:
                old_perms: dict | None = None,
                delay: float = 0):
         """
-        Updates a user
+        Updates a user and synchronizes permissions.
         """
 
         old_perms = old_perms if old_perms else {}
-        result = self.gconn.update_user(self.username,
-                                        self.attributes)
-        if result:
-            msg_format.error_msg(result,
-                                 self.endpoint)
-        sleep(delay)
+        try:
+            result = self.gconn.update_user(self.username,
+                                            self.attributes)
+            if result:
+                msg_format.error_msg(result,
+                                     self.endpoint)
+            sleep(delay)
+        except Exception as exc:
+            if getattr(exc, 'status_code', None) != 403:
+                raise
+            result = None
+            msg_format.warning_msg(
+                f"Cannot update Guacamole user '{self.username}' (HTTP 403 permission denied); "
+                "updating permissions only.",
+                self.endpoint,
+            )
         self.manage_permissions(old_perms,
                                 delay=delay)
         msg_format.general_msg(f"Updated {self.username}",
@@ -190,7 +231,8 @@ class User:
 
     def manage_permissions(self,
                            old_perms: dict | None = None,
-                           delay: float = 0):
+                           delay: float = 0,
+                           additive_only: bool = False):
         """
         Sets permissions
         """
@@ -199,6 +241,8 @@ class User:
                 old_perms,
                 self.permissions
             )
+            if additive_only:
+                perms_to_remove = {}
         else:
             perms_to_add = self.permissions
             perms_to_remove = {}
@@ -301,6 +345,8 @@ class CurrentUsers():
         self.organization = organization
         self.debug = debug
         self.endpoint = "Guacamole"
+        self.all_users_by_username: Dict[str, dict] = {}
+        self.external_usernames: Set[str] = set()
 
         msg_format.general_msg("Getting current users...",
                                self.endpoint)
@@ -313,17 +359,49 @@ class CurrentUsers():
                             self.debug)
 
     def _get_user_data(self) -> List[dict]:
-        users_data = self.gconn.list_users()
+        users_data = self.gconn.list_users() or {}
+        if isinstance(users_data, dict):
+            for uname, udata in users_data.items():
+                if isinstance(udata, dict):
+                    key = udata.get('username') or uname
+                    self.all_users_by_username[key] = udata
+
+        available_sources = getattr(self.gconn, 'available_data_sources', None)
+        primary_source = getattr(self.gconn, 'data_source', None)
+        if isinstance(available_sources, (list, tuple)):
+            for ds in available_sources:
+                if not ds or ds == primary_source:
+                    continue
+                try:
+                    ds_users = self.gconn.list_users(data_source=ds) or {}
+                except Exception as exc:
+                    msg_format.info_msg(
+                        f"Could not list users from data source '{ds}': {exc}",
+                        self.endpoint,
+                        self.debug,
+                    )
+                    continue
+                if isinstance(ds_users, dict):
+                    for uname, udata in ds_users.items():
+                        if isinstance(udata, dict):
+                            key = udata.get('username') or uname
+                            self.external_usernames.add(key)
+                            self.all_users_by_username.setdefault(key, udata)
+
+        if not isinstance(users_data, dict):
+            return []
         if self.organization:
             return [
                 user
                 for user in users_data.values()
-                if user['attributes']['guac-organization'] == self.organization
+                if isinstance(user, dict)
+                and (user.get('attributes') or {}).get('guac-organization') == self.organization
             ]
-        return list(users_data.values())
+        return [user for user in users_data.values() if isinstance(user, dict)]
 
     def _create_user(self,
                      user_data: dict) -> User:
+        user_data = dict(user_data)
         user_data['permissions'] = self.gconn.detail_user_permissions(
             user_data['username']
         )
@@ -370,9 +448,11 @@ class NewUsers():
         self.defaults = guac_data.get('defaults', {})
         self.debug = debug
         self.endpoint = "Guacamole"
-        self.current_users = CurrentUsers(
+        current_users_obj = CurrentUsers(
             gconn, organization, debug=debug
-        ).users
+        )
+        self.current_users = current_users_obj.users
+        self.all_users_by_username = getattr(current_users_obj, 'all_users_by_username', {})
 
         self.connection_groups: List[ConnectionGroup] = []
         self.connection_instances: List[ConnectionInstance] = []
@@ -387,6 +467,13 @@ class NewUsers():
 
         self._create_users()
         self._update_passwords()
+
+    def _sync_external_user_permissions(self,
+                                        user: User,
+                                        delay: float = 0) -> None:
+        """Map permissions onto an existing non-org/LDAP user without modifying the user record."""
+        old_perms = _fetch_user_permissions(self.gconn, user.username)
+        user.manage_permissions(old_perms, delay=delay, additive_only=True)
 
     def create(self,
                delay: float = 0) -> None:
@@ -404,8 +491,11 @@ class NewUsers():
                 user.create(delay=delay)
             else:
                 old_user = current_users_by_username.get(user.username)
-                if old_user and old_user != user:
-                    user.manage_permissions(old_user.permissions, delay=delay)
+                if old_user:
+                    if old_user != user:
+                        user.manage_permissions(old_user.permissions, delay=delay)
+                else:
+                    self._sync_external_user_permissions(user, delay=delay)
 
         msg_format.success_msg("Created users.",
                                self.endpoint)
@@ -435,6 +525,11 @@ class NewUsers():
                                self.endpoint)
         current_users_by_username = {
             user.username: user for user in self.current_users}
+        known_external = (
+            set(self.all_users_by_username.keys())
+            if isinstance(self.all_users_by_username, dict)
+            else set()
+        )
         for user in self.users:
             old_user = current_users_by_username.get(user.username)
             if old_user and old_user in self.current_users:
@@ -445,6 +540,8 @@ class NewUsers():
                     continue
                 user.update(old_user.permissions,
                             delay=delay)
+            elif user.username in known_external:
+                self._sync_external_user_permissions(user, delay=delay)
             else:
                 user.create(delay=delay)
         for user in self.current_users:
@@ -582,8 +679,9 @@ class NewUsers():
         return sharing_profiles
 
     def _update_passwords(self) -> None:
+        known_usernames = {old_user.username for old_user in self.current_users}
+        if isinstance(self.all_users_by_username, dict):
+            known_usernames.update(self.all_users_by_username.keys())
         for new_user in self.users:
-            for old_user in self.current_users:
-                if new_user.username == old_user.username:
-                    new_user.password = old_user.password
-                    break
+            if new_user.username in known_usernames:
+                new_user.password = '*'

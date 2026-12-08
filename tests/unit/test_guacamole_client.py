@@ -159,6 +159,22 @@ class TestGuacamoleSession(unittest.TestCase):
             verify=True,
         )
 
+    @patch("src.utils.guacamole.requests.Session")
+    def test_available_data_sources_and_secondary_list_users(self, mock_session_cls):
+        mock_http = mock_session_cls.return_value
+        mock_http.request.side_effect = [
+            _mock_response(200, {"authToken": "tok-1", "availableDataSources": ["postgresql", "ldap"]}),
+            _mock_response(200, {"jdoe": {"username": "jdoe", "attributes": {}}}),
+        ]
+
+        client = GuacamoleSession("https://guac.example.com", "postgresql", "admin", "pw")
+        self.assertEqual(client.available_data_sources, ["postgresql", "ldap"])
+
+        ldap_users = client.list_users(data_source="ldap")
+        self.assertIn("jdoe", ldap_users)
+        _, kwargs = mock_http.request.call_args_list[1]
+        self.assertEqual(kwargs["url"], "https://guac.example.com/api/session/data/ldap/users")
+
 
 if __name__ == "__main__":
     unittest.main()
