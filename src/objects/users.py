@@ -290,8 +290,8 @@ class User:
             delay (float, optional): Delay between requests. Defaults to 0.
         """
         connection_types = {
-            'connectionGroupPermissions': 'group',
             'connectionPermissions': 'connection',
+            'connectionGroupPermissions': 'group',
             'sharingProfilePermissions': 'sharing profile',
             'userGroupPermissions': 'user group',
             'systemPermissions': 'system',

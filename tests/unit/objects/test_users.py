@@ -352,6 +352,45 @@ class TestNewUsersCreatePermissions(unittest.TestCase):
             'ldapuser', ['20'], 'add', 'connection'
         )
 
+    def test_create_grants_connection_permissions_before_group_permissions_for_autocreate(self):
+        from src.utils.guacamole import GuacamoleAPIError
+
+        materialized = {'ready': False}
+        mock_gconn = MagicMock()
+        mock_gconn.create_user.side_effect = GuacamoleAPIError(
+            "Permission denied.", status_code=403
+        )
+        mock_gconn.detail_user_permissions.side_effect = GuacamoleAPIError(
+            'Not found: "psa-mcorulli"', status_code=404
+        )
+
+        def fake_update_conn_perms(username, identifiers, operation, permission):
+            if permission == 'connection':
+                materialized['ready'] = True
+                return None
+            if not materialized['ready']:
+                raise GuacamoleAPIError('Not found: "psa-mcorulli"', status_code=404)
+            return None
+
+        mock_gconn.update_connection_permissions.side_effect = fake_update_conn_perms
+
+        user = User(
+            gconn=mock_gconn,
+            username='psa-mcorulli',
+            password='unused',
+            permissions={
+                'connectionGroupPermissions': ['3'],
+                'connectionPermissions': ['42'],
+            },
+        )
+        res = user.create(delay=0)
+        self.assertIsNone(res)
+        self.assertTrue(materialized['ready'])
+        self.assertEqual(
+            [call[0][3] for call in mock_gconn.update_connection_permissions.call_args_list],
+            ['connection', 'group'],
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

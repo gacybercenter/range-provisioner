@@ -327,6 +327,7 @@ class GuacamoleSession:
         self.password = password
         self.data_source = data_source
         self.available_data_sources: list[str] = []
+        self.token: str = ""
         self.timeout = timeout
         self.verify = verify
         self.session_url = f"{self.host}/api/session/data/{self.data_source}"
@@ -375,6 +376,8 @@ class GuacamoleSession:
         _retry_auth: bool = True,
     ) -> Any:
         req_headers = dict(headers or {})
+        if include_token and self.token and "Guacamole-Token" not in req_headers:
+            req_headers["Guacamole-Token"] = self.token
         if json_data is not None and "Content-Type" not in req_headers:
             req_headers["Content-Type"] = "application/json"
 

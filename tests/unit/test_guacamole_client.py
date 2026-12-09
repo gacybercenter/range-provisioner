@@ -55,6 +55,7 @@ class TestGuacamoleSession(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 45.0)
         self.assertTrue(kwargs["verify"])
         self.assertEqual(kwargs["params"], {"token": "tok-1"})
+        self.assertEqual(kwargs["headers"]["Guacamole-Token"], "tok-1")
 
     @patch("src.utils.guacamole.requests.Session")
     def test_401_triggers_reauth_and_retry(self, mock_session_cls):
