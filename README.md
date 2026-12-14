@@ -167,7 +167,9 @@ default:
     name: registry.example.com/your-org/range-provisioner:latest
     entrypoint: [""]
   before_script: |
-    cp "$clouds" clouds.yaml
+    if [ -n "${clouds:-}" ] && [ -f "$clouds" ]; then
+      cp "$clouds" clouds.yaml
+    fi
   after_script: |
     rm -f clouds.yaml
   timeout: 12h
@@ -191,6 +193,7 @@ preflight:
     range-provisioner --workdir "$CI_PROJECT_DIR" validate --config globals.yaml
     range-provisioner --workdir "$CI_PROJECT_DIR" plan --config globals.yaml
     range-provisioner --workdir "$CI_PROJECT_DIR" provision --dry-run --config globals.yaml
+    range-provisioner --workdir "$CI_PROJECT_DIR" test-connection --config globals.yaml --clouds clouds.yaml
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH'

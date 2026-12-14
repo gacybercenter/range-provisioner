@@ -100,7 +100,49 @@ class TestCLI(unittest.TestCase):
                 result = self.runner.invoke(cli, ["test-connection", "--config", cfg_path, "--clouds", clouds_path])
                 self.assertEqual(result.exit_code, 0, msg=result.output)
                 mock_os.assert_called_once()
+                mock_os.return_value.authorize.assert_called_once()
                 mock_guac.assert_called_once()
+
+    def test_cli_test_connection_invalid_os_token_exits_3(self):
+        import os
+        from unittest.mock import MagicMock, patch
+
+        mock_conn = MagicMock()
+        mock_conn.authorize.side_effect = RuntimeError("401 Unauthorized: invalid token")
+        with patch.dict(os.environ, {"OS_TOKEN": "bad-token", "OS_AUTH_URL": "https://os.example.com:5000/v3"}, clear=False), \
+             patch("src.utils.connections.openstack_connection", return_value=mock_conn):
+            result = self.runner.invoke(cli, ["test-connection", "--type", "openstack", "--clouds", "nonexistent-clouds.yaml"])
+            self.assertEqual(result.exit_code, 3, msg=result.output)
+            self.assertIn("authentication failed", result.output.lower())
+
+    def test_cli_test_connection_unreachable_os_exits_1(self):
+        import os
+        from unittest.mock import MagicMock, patch
+
+        mock_conn = MagicMock()
+        mock_conn.authorize.side_effect = RuntimeError("Unable to establish connection: Connection refused")
+        with patch.dict(os.environ, {"OS_TOKEN": "tok", "OS_AUTH_URL": "https://os.example.com:5000/v3"}, clear=False), \
+             patch("src.utils.connections.openstack_connection", return_value=mock_conn):
+            result = self.runner.invoke(cli, ["test-connection", "--type", "openstack", "--clouds", "nonexistent-clouds.yaml"])
+            self.assertEqual(result.exit_code, 1, msg=result.output)
+            self.assertIn("failed", result.output.lower())
+
+    def test_cli_test_connection_guacamole_auth_failure_exits_3(self):
+        import os
+        from unittest.mock import patch
+        from src.utils.guacamole import GuacamoleAPIError
+
+        with patch.dict(
+            os.environ,
+            {"GUAC_HOST": "https://guac.example.com", "GUAC_USERNAME": "admin", "GUAC_PASSWORD": "bad"},
+            clear=False,
+        ), patch(
+            "src.utils.connections.guacamole_connection",
+            side_effect=GuacamoleAPIError("HTTP 401 Unauthorized", status_code=401),
+        ):
+            result = self.runner.invoke(cli, ["test-connection", "--type", "guacamole", "--clouds", "nonexistent-clouds.yaml"])
+            self.assertEqual(result.exit_code, 3, msg=result.output)
+            self.assertIn("authentication failed", result.output.lower())
 
 
 if __name__ == "__main__":

@@ -54,7 +54,7 @@ console = Console(safe_box=True)
 def _classify_error_exit_code(errors: list[str]) -> int:
     """Return granular exit code: 2=config/validation, 3=auth/credentials, 1=cloud/other."""
     joined = " ".join(errors).lower()
-    if any(tok in joined for tok in ("not found in clouds", "auth", "unauthorized", "401", "token", "credential", "password")):
+    if any(tok in joined for tok in ("not found in clouds", "auth", "unauthorized", "401", "403", "permission denied", "token", "credential", "password")):
         return 3
     if any(tok in joined for tok in ("globals configuration", "yaml", "validation", "schema", "no such file")):
         return 2
@@ -534,20 +534,35 @@ def _test_single_connection(conn_utils, clouds: str, cloud: str, conn_type: str,
     console.print(f"[bold cyan]Connecting to {conn_type} cloud '{cloud}'...[/bold cyan]")
 
     if conn_type == "openstack":
-        conn = conn_utils.openstack_connection(cloud, cloud_config, debug=True, timeout=timeout)
-        if conn:
+        prev_client_cfg = os.environ.get("OS_CLIENT_CONFIG_FILE")
+        set_client_cfg = bool(os.path.exists(clouds) and not prev_client_cfg)
+        if set_client_cfg:
+            os.environ["OS_CLIENT_CONFIG_FILE"] = os.path.abspath(clouds)
+        try:
+            conn = conn_utils.openstack_connection(cloud, cloud_config, debug=True, timeout=timeout)
+            if not conn:
+                console.print("[bold red][FAILED] Failed to connect to OpenStack[/bold red]")
+                sys.exit(1)
+            conn.authorize()
             console.print("[bold green][SUCCESS] Successfully connected to OpenStack![/bold green]")
-        else:
-            console.print("[bold red][FAILED] Failed to connect to OpenStack[/bold red]")
-            sys.exit(1)
+        except Exception as exc:
+            console.print(f"[bold red][FAILED] OpenStack connection/authentication failed: {exc}[/bold red]")
+            sys.exit(_classify_error_exit_code([str(exc)]))
+        finally:
+            if set_client_cfg:
+                os.environ.pop("OS_CLIENT_CONFIG_FILE", None)
     else:
-        kwargs = {"timeout": timeout} if timeout is not None else {}
-        conn = conn_utils.guacamole_connection(cloud, cloud_config, debug=True, **kwargs)
-        if conn:
-            console.print("[bold green][SUCCESS] Successfully connected to Guacamole![/bold green]")
-        else:
-            console.print("[bold red][FAILED] Failed to connect to Guacamole[/bold red]")
-            sys.exit(1)
+        try:
+            kwargs = {"timeout": timeout} if timeout is not None else {}
+            conn = conn_utils.guacamole_connection(cloud, cloud_config, debug=True, **kwargs)
+            if conn:
+                console.print("[bold green][SUCCESS] Successfully connected to Guacamole![/bold green]")
+            else:
+                console.print("[bold red][FAILED] Failed to connect to Guacamole[/bold red]")
+                sys.exit(1)
+        except Exception as exc:
+            console.print(f"[bold red][FAILED] Guacamole connection/authentication failed: {exc}[/bold red]")
+            sys.exit(_classify_error_exit_code([str(exc)]))
 
 
 @cli.command("test-connection")
