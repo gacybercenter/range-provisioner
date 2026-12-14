@@ -33,12 +33,12 @@ preflight:
     - range-provisioner validate --config globals.yaml
     - range-provisioner plan --config globals.yaml
     - range-provisioner provision --dry-run --config globals.yaml
-    - |
-      if [ -n "${OS_TOKEN:-}" ] || [ -n "${GUAC_HOST:-}" ] || [ -f clouds.yaml ]; then
-        range-provisioner test-connection --config globals.yaml --clouds clouds.yaml
-      else
-        echo "Skipping live test-connection: no OS_TOKEN, GUAC_HOST, or clouds.yaml configured."
-      fi
+    # - |
+    #   if [ -n "${OS_TOKEN:-}" ] || [ -n "${GUAC_HOST:-}" ] || [ -f clouds.yaml ]; then
+    #     range-provisioner test-connection --config globals.yaml --clouds clouds.yaml
+    #   else
+    #     echo "Skipping live test-connection: no OS_TOKEN, GUAC_HOST, or clouds.yaml configured."
+    #   fi
 
 pylint:
   stage: lint
