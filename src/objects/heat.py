@@ -138,8 +138,13 @@ class HeatStack:
         msg_format.general_msg(f"Deleting stack '{self.name}'...",
                                self.endpoint)
 
-        response = self.conn.delete_stack(name_or_id=self.name,
-                                     wait=True)
+        stack_id = self.stack.get('id') if isinstance(self.stack, dict) else getattr(self.stack, 'id', None)
+        target = stack_id if isinstance(stack_id, str) and stack_id else self.name
+        response = self.conn.delete_stack(name_or_id=target,
+                                          wait=True)
+        if response is False and hasattr(self.conn, 'orchestration') and hasattr(self.conn.orchestration, 'delete_stack'):
+            self.conn.orchestration.delete_stack(self.stack, ignore_missing=False)
+            response = True
         sleep(delay)
 
         self.stack = None
@@ -308,7 +313,33 @@ class HeatStack:
 
         msg_format.general_msg(f"Searching for stack '{self.name}'...",
                                self.endpoint)
-        result = self.conn.get_stack(name_or_id=self.name)
+        result = None
+        try:
+            try:
+                result = self.conn.get_stack(name_or_id=self.name, resolve_outputs=False)
+            except TypeError:
+                result = self.conn.get_stack(name_or_id=self.name)
+        except Exception as exc:
+            msg_format.warning_msg(
+                f"Direct stack lookup for '{self.name}' failed ({exc}); falling back to stack list...",
+                self.endpoint,
+            )
+
+        if not result and hasattr(self.conn, 'orchestration') and hasattr(self.conn.orchestration, 'stacks'):
+            try:
+                for stack in self.conn.orchestration.stacks(name=self.name) or []:
+                    stack_name = stack.get('name') if isinstance(stack, dict) else getattr(stack, 'name', None)
+                    stack_status = stack.get('status') if isinstance(stack, dict) else getattr(stack, 'status', None)
+                    if stack_name == self.name and stack_status != 'DELETE_COMPLETE':
+                        result = stack
+                        break
+            except Exception as exc:
+                msg_format.info_msg(
+                    f"Stack list lookup for '{self.name}' failed: {exc}",
+                    self.endpoint,
+                    self.debug,
+                )
+
         sleep(delay)
         if result:
             msg_format.general_msg(f"Found stack '{self.name}'",

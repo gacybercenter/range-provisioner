@@ -244,6 +244,45 @@ class TestHeatLifecycle(unittest.TestCase):
             mock_oconn.create_stack.assert_called_once()
             self.assertIn("managersearch", rendered_templates[0])
 
+    @patch("src.provision.engine.connections.openstack_connection")
+    def test_engine_delete_heat_works_when_heat_update_true_in_config(self, mock_os_conn):
+        mock_oconn = MagicMock()
+        mock_oconn.get_stack.return_value = {"id": "stack-uuid-1", "name": "image.dev"}
+        mock_oconn.delete_stack.return_value = True
+        mock_os_conn.return_value = mock_oconn
+
+        engine = ProvisionEngine(
+            globals_config={
+                "globals": {"organization": "image.dev"},
+                "heat": {"provision": True, "update": True, "cloud": "rsc-range-team", "pause": 0},
+            },
+            clouds_config={"rsc-range-team": {"auth": {"auth_url": "https://os.example.com/v3"}}},
+            dry_run=False,
+            ignore_missing=True,
+        )
+        res = engine.run(target="heat", action="delete")
+
+        self.assertTrue(res.success, msg=res.errors)
+        mock_oconn.update_stack.assert_not_called()
+        mock_oconn.delete_stack.assert_called_once_with(name_or_id="stack-uuid-1", wait=True)
+
+    def test_heat_stack_delete_falls_back_to_orchestration_stacks_on_lookup_error(self):
+        mock_conn = MagicMock()
+        mock_conn.get_stack.side_effect = RuntimeError("404 Not Found")
+        stack_obj = MagicMock()
+        stack_obj.id = "stack-uuid-2"
+        stack_obj.name = "image.dev"
+        stack_obj.status = "CREATE_COMPLETE"
+        mock_conn.orchestration.stacks.return_value = [stack_obj]
+        mock_conn.delete_stack.return_value = False
+
+        stack = HeatStack(conn=mock_conn, name="image.dev")
+        res = stack.delete(delay=0)
+
+        self.assertTrue(res)
+        mock_conn.delete_stack.assert_called_once_with(name_or_id="stack-uuid-2", wait=True)
+        mock_conn.orchestration.delete_stack.assert_called_once_with(stack_obj, ignore_missing=False)
+
 
 if __name__ == '__main__':
     unittest.main()

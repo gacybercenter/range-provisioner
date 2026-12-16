@@ -92,7 +92,7 @@ class MockOpenStackConnection:
     def delete_stack(self, **kwargs):
         return None
 
-    def get_stack(self, name_or_id):
+    def get_stack(self, name_or_id, **_kwargs):
         return None
 
     def resources(self, name):
@@ -357,10 +357,9 @@ class ProvisionEngine:
                 if is_delete and self.ignore_missing and any(
                     tok in err_lower for tok in ("not found", "404", "does not exist", "no such")
                 ):
-                    msg_format.info_msg(
+                    msg_format.warning_msg(
                         f"[{label}] Resource already absent during delete (--ignore-missing): {exc}",
                         label,
-                        self.debug,
                     )
                     return
                 if attempt < attempts:
@@ -435,6 +434,8 @@ class ProvisionEngine:
                     heat_settings["action"] = "rollback"
                 elif action == "delete":
                     globals_settings["provision"] = False
+                    heat_settings["update"] = False
+                    guac_settings["update"] = False
 
             oconn = None
             gconn = None
