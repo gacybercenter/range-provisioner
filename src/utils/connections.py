@@ -13,11 +13,27 @@ _OS_AUTH_ENV_MAP = {
     "OS_AUTH_URL": "auth_url",
     "OS_PROJECT_ID": "project_id",
     "OS_PROJECT_NAME": "project_name",
-    "OS_USER_DOMAIN_NAME": "user_domain_name",
+    "OS_PROJECT_DOMAIN_ID": "project_domain_id",
     "OS_PROJECT_DOMAIN_NAME": "project_domain_name",
     "OS_DOMAIN_ID": "domain_id",
     "OS_DOMAIN_NAME": "domain_name",
 }
+
+_TOKEN_AUTH_ALLOWED_KEYS = frozenset({
+    "auth_url",
+    "token",
+    "unscoped",
+    "trust_id",
+    "system_scope",
+    "domain_id",
+    "domain_name",
+    "project_id",
+    "project_name",
+    "project_domain_id",
+    "project_domain_name",
+    "reauthenticate",
+    "include_catalog",
+})
 
 _OS_CLOUD_ENV_MAP = {
     "OS_REGION_NAME": "region_name",
@@ -27,25 +43,56 @@ _OS_CLOUD_ENV_MAP = {
 }
 
 
+def should_use_os_token(openstack_clouds: dict | None = None) -> bool:
+    """
+    Return True when ``OS_TOKEN`` should be used for the given cloud config.
+
+    If ``openstack_clouds`` explicitly configures a non-token ``auth_type`` or
+    supplies password / application-credential credentials, ``OS_TOKEN`` is
+    ignored so clouds.yaml authentication is used instead.
+    """
+    if not os.environ.get("OS_TOKEN"):
+        return False
+
+    cfg = openstack_clouds or {}
+    auth = cfg.get("auth") or {}
+    auth_type = str(cfg.get("auth_type") or "").strip().lower()
+
+    if auth_type:
+        return auth_type in ("token", "v3token", "v2token")
+
+    has_password_auth = bool((auth.get("username") or auth.get("user_id")) and auth.get("password"))
+    has_app_cred_auth = bool(
+        (auth.get("application_credential_id") or auth.get("application_credential_name"))
+        and auth.get("application_credential_secret")
+    )
+    if has_password_auth or has_app_cred_auth:
+        return False
+
+    return True
+
+
 def build_openstack_token_kwargs(openstack_clouds: dict | None = None) -> dict:
     """
     Build keyword arguments for ``openstack.connect`` using ``OS_TOKEN``.
 
-    Preserves non-credential settings (such as ``auth_url``, ``project_name``,
-    and ``region_name``) from ``openstack_clouds`` while stripping ``username``
-    and ``password`` so they do not conflict with token authentication.
+    Preserves token-compatible settings (such as ``auth_url``, ``project_name``,
+    and ``region_name``) from ``openstack_clouds`` while filtering out
+    unsupported auth keys (like ``username``, ``password``, ``user_domain_name``,
+    and application credential fields) so ``keystoneauth1`` ``Token.__init__``
+    never receives unexpected keyword arguments.
     Environment variables (``OS_*``) take precedence when set.
     """
     clouds_cfg = openstack_clouds or {}
     auth_cfg = {
-        k: v for k, v in clouds_cfg.get("auth", {}).items()
-        if k not in ("username", "password")
+        k: v for k, v in (clouds_cfg.get("auth") or {}).items()
+        if k in _TOKEN_AUTH_ALLOWED_KEYS
     }
     auth_cfg["token"] = os.environ["OS_TOKEN"]
 
     for env_var, key in _OS_AUTH_ENV_MAP.items():
         val = os.environ.get(env_var)
-        if val:
+        if val and key in _TOKEN_AUTH_ALLOWED_KEYS:
             auth_cfg[key] = val
 
     connect_kwargs = {
@@ -59,6 +106,8 @@ def build_openstack_token_kwargs(openstack_clouds: dict | None = None) -> dict:
 
     connect_kwargs["auth_type"] = os.environ.get("OS_AUTH_TYPE", "token")
     connect_kwargs["auth"] = auth_cfg
+    connect_kwargs["load_envvars"] = False
+    connect_kwargs["load_yaml_config"] = False
     return connect_kwargs
 
 
@@ -93,7 +142,7 @@ def openstack_connection(cloud: str,
     general_msg(f"Connecting to OpenStack cloud '{cloud}'...",
                 endpoint)
 
-    if os.environ.get("OS_TOKEN"):
+    if should_use_os_token(openstack_clouds):
         conn_kwargs = build_openstack_token_kwargs(openstack_clouds)
         if timeout is not None:
             conn_kwargs["api_timeout"] = timeout

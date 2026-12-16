@@ -185,26 +185,29 @@ class TestConnections(unittest.TestCase):
         mock_success_msg.assert_not_called()
         mock_info_msg.assert_not_called()
 
-    @patch.dict(os.environ, {"OS_TOKEN": "test-token-123"}, clear=False)
+    @patch.dict(os.environ, {"OS_TOKEN": "test-token-123", "OS_USER_DOMAIN_NAME": "Default"}, clear=False)
     @patch('src.utils.connections.connect')
     @patch('src.utils.connections.general_msg')
     @patch('src.utils.connections.info_msg')
     @patch('src.utils.connections.success_msg')
     @patch('src.utils.connections.error_msg')
-    def test_openstack_connection_with_os_token_strips_password(self,
-                                                                 mock_error_msg,
-                                                                 mock_success_msg,
-                                                                 mock_info_msg,
-                                                                 mock_general_msg,
-                                                                 mock_connect):
-        """Test that OS_TOKEN uses token auth and strips username/password from cloud config."""
+    def test_openstack_connection_with_os_token_strips_unsupported_token_args(self,
+                                                                              mock_error_msg,
+                                                                              mock_success_msg,
+                                                                              mock_info_msg,
+                                                                              mock_general_msg,
+                                                                              mock_connect):
+        """Test that OS_TOKEN uses token auth when cloud uses token/no credentials and strips user_domain_name."""
         mock_connect.return_value = MagicMock()
         openstack_clouds = {
+            'auth_type': 'token',
             'auth': {
                 'auth_url': 'http://example.com:5000/v3',
                 'username': 'admin',
                 'password': 'secret',
+                'user_domain_name': 'Default',
                 'project_name': 'demo',
+                'project_domain_name': 'Default',
             },
             'region_name': 'RegionOne',
         }
@@ -217,12 +220,71 @@ class TestConnections(unittest.TestCase):
             auth={
                 'auth_url': 'http://example.com:5000/v3',
                 'project_name': 'demo',
+                'project_domain_name': 'Default',
                 'token': 'test-token-123',
             },
             region_name='RegionOne',
+            load_envvars=False,
+            load_yaml_config=False,
         )
         mock_success_msg.assert_called_once()
         mock_error_msg.assert_not_called()
+
+    @patch.dict(os.environ, {"OS_TOKEN": "test-token-123"}, clear=False)
+    @patch('src.utils.connections.connect')
+    @patch('src.utils.connections.general_msg')
+    @patch('src.utils.connections.info_msg')
+    @patch('src.utils.connections.success_msg')
+    @patch('src.utils.connections.error_msg')
+    def test_openstack_connection_skips_os_token_for_password_and_app_cred_clouds(self,
+                                                                                  mock_error_msg,
+                                                                                  mock_success_msg,
+                                                                                  mock_info_msg,
+                                                                                  mock_general_msg,
+                                                                                  mock_connect):
+        """Test that OS_TOKEN is ignored when cloud config uses password or application credentials."""
+        mock_connect.return_value = MagicMock()
+        password_cloud = {
+            'auth': {
+                'auth_url': 'http://example.com:5000/v3',
+                'username': 'admin',
+                'password': 'secret',
+                'user_domain_name': 'Default',
+                'project_name': 'demo',
+            },
+            'region_name': 'RegionOne',
+        }
+        openstack_connection('range_team', password_cloud, debug=False)
+        mock_connect.assert_called_with(cloud='range_team')
+
+        mock_connect.reset_mock()
+        app_cred_cloud = {
+            'auth_type': 'v3applicationcredential',
+            'auth': {
+                'auth_url': 'http://example.com:5000/v3',
+                'application_credential_id': 'cred-id',
+                'application_credential_secret': 'cred-secret',
+            },
+        }
+        openstack_connection('app_cloud', app_cred_cloud, debug=False, timeout=30.0)
+        mock_connect.assert_called_with(cloud='app_cloud', api_timeout=30.0)
+
+    @patch.dict(os.environ, {"OS_TOKEN": "test-token-123", "OS_USER_DOMAIN_NAME": "Default"}, clear=False)
+    def test_token_kwargs_load_cleanly_in_openstacksdk(self):
+        """Ensure Token.__init__ accepts all keys produced by build_openstack_token_kwargs."""
+        from openstack import connect as real_connect
+
+        kwargs = build_openstack_token_kwargs({
+            'auth_type': 'token',
+            'auth': {
+                'auth_url': 'http://example.com:5000/v3',
+                'user_domain_name': 'Default',
+                'project_name': 'demo',
+                'project_domain_name': 'Default',
+            },
+        })
+        conn = real_connect(**kwargs)
+        self.assertIsNotNone(conn)
 
     @patch.dict(os.environ, {"OS_TOKEN": "env-token-456", "OS_AUTH_URL": "http://env.example.com:5000/v3"}, clear=False)
     @patch('src.utils.connections.connect')
@@ -248,6 +310,8 @@ class TestConnections(unittest.TestCase):
                 'token': 'env-token-456',
                 'auth_url': 'http://env.example.com:5000/v3',
             },
+            load_envvars=False,
+            load_yaml_config=False,
         )
         mock_info_msg.assert_called_once_with('Endpoint: http://env.example.com:5000/v3', 'Connections', True)
         mock_success_msg.assert_called_once()
